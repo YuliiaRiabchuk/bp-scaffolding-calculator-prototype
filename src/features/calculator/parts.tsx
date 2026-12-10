@@ -229,7 +229,9 @@ export function TotalsTable() {
         {calc.walls.map((w, i) => {
           const r = results[i]
           const size = r.height != null && r.length != null ? `${r.height} × ${r.length} м` : 'розмір не задано'
-          return row(w.id, many ? `Стіна ${i + 1} · ${size}` : size, r.totals)
+          const label = many ? `Стіна ${i + 1} · ${size}` : size
+          // Стіна з помилкою рівнів не мовчить прочерками: причина прямо в рядку.
+          return row(w.id, r.levelsError ? <>{label} <span className="font-normal text-danger-fg">· забагато рівнів</span></> : label, r.totals)
         })}
         {many && row('total', 'Разом', total, true)}
       </tbody>
@@ -455,8 +457,8 @@ export function KitTable({ mode, qty = 'input', compact }: { mode: 'wall' | 'all
           <td className={cn(CELL, 'border-b-0 pr-2.5 text-right font-medium tabular-nums text-fg')}>{amount(sumQty)}</td>
           <td className={cn(CELL, 'border-b-0')} />
           {!compact && <td className={cn(CELL, 'border-b-0')} />}
-          <td className={cn(CELL, 'border-b-0 text-right font-medium tabular-nums text-fg')}>{kg(sumWeight)}</td>
-          <td className={cn(CELL, 'border-b-0 text-right font-medium tabular-nums text-fg')}>{money(sumPrice)}</td>
+          <td className={cn(CELL, 'border-b-0 whitespace-nowrap text-right font-medium tabular-nums text-fg')}>{kg(sumWeight)}</td>
+          <td className={cn(CELL, 'border-b-0 whitespace-nowrap text-right font-medium tabular-nums text-fg')}>{money(sumPrice)}</td>
         </tr>
       </tbody>
     </table>
