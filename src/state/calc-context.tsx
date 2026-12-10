@@ -57,7 +57,7 @@ export function CalcProvider({ initial, children }: { initial: AppInit; children
     const entry = toSaved(calc, id, TODAY)
     setSaved((list) => [entry, ...list.filter((x) => x.id !== id)])
     dispatch({ type: 'saved', id, savedAt: TODAY })
-    toast(calc.savedId ? 'Розрахунок оновлено' : 'Розрахунок збережено', `${id} · ${calc.client || 'без клієнта'}`)
+    toast(calc.savedId ? 'Розрахунок оновлено' : 'Розрахунок збережено', `${id} · ${calc.client || 'без клієнта'}${calc.object ? `, ${calc.object}` : ''}`)
   }, [calc, saved.length])
 
   const open = useCallback((s: SavedCalc) => {

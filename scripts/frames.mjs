@@ -56,6 +56,19 @@ const PER_VARIANT = (v) => [
 ]
 const FRAMES = [
   ...ONLY.flatMap(PER_VARIANT),
+  ['11-client-picker', '0', 'blank', async (p) => p.click('[data-testid="client"]')],
+  [
+    '11-client-create',
+    '0',
+    'blank',
+    async (p) => {
+      await p.click('[data-testid="client"]')
+      await sleep(150)
+      await p.type('[data-testid="cp-search"]', 'Мельничук Олег')
+      await sleep(100)
+      await p.click('[data-testid="cp-create-fl"]')
+    },
+  ],
   ['9-catalog-director', '0', 'catalog', null, 'director'],
   ['9-catalog-manager', '0', 'catalog', null, 'manager'],
 ]

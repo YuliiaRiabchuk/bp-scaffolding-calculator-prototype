@@ -8,7 +8,9 @@ import { CATALOG } from './catalog'
  */
 export interface SavedCalc {
   id: string
+  counterpartyId: string | null
   client: string
+  object: string
   savedAt: string
   manager: string
   termDays: number
@@ -42,7 +44,9 @@ const OCTOBER: Catalog = {
 export const SAVED: SavedCalc[] = [
   {
     id: 'Р-00142',
-    client: 'ТОВ «Схід-Буд», фасад корпусу 2',
+    counterpartyId: 'cp-1',
+    client: 'ТОВ «Схід-Буд»',
+    object: 'фасад корпусу 2',
     savedAt: '2026-11-10',
     manager: 'Олена Коваль',
     termDays: 30,
@@ -52,7 +56,9 @@ export const SAVED: SavedCalc[] = [
   },
   {
     id: 'Р-00151',
-    client: 'ФОП Савчук, приватний будинок',
+    counterpartyId: 'cp-2',
+    client: 'Савчук Ігор Петрович',
+    object: 'приватний будинок',
     savedAt: '2026-11-21',
     manager: 'Олена Коваль',
     termDays: 14,
@@ -65,7 +71,9 @@ export const SAVED: SavedCalc[] = [
   },
   {
     id: 'Р-00163',
-    client: 'ТОВ «Монолит-Інвест», ЖК «Липки», секція Б',
+    counterpartyId: 'cp-3',
+    client: 'ТОВ «Монолит-Інвест»',
+    object: 'ЖК «Липки», секція Б',
     savedAt: '2026-12-02',
     manager: 'Петро Мельник',
     termDays: 60,

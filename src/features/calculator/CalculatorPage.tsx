@@ -1,11 +1,11 @@
 import { useLab } from '@/lab/lab-state'
 import type { SceneId } from '@/lab/scenes'
-import { Input } from '@/components/ui/input'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { buildScene } from '@/state/calc'
 import { CalcProvider, useCalc } from '@/state/calc-context'
 import { Variant0 } from './Variant0'
 import { VariantA, VariantB, VariantC } from './VariantsABC'
+import { ScaffoldKindSelect } from './client'
 import { CatalogPage, HeaderActions, KpDialog, SavedMark, SavedRegistry } from './chrome'
 
 /**
@@ -50,25 +50,14 @@ function Body() {
 
 function PageHeader() {
   const { step } = useLab()
-  const { calc, dispatch, view } = useCalc()
+  const { view } = useCalc()
   const inCalc = view === 'calc' || (view === 'saved' && step === 'C')
   return (
     <header className="flex shrink-0 items-center gap-4 border-b border-border px-5 py-3">
       <h1 className="shrink-0 text-headline font-semibold tracking-tight text-fg">Калькулятор лісів</h1>
-      <span className="shrink-0 text-body text-muted-fg">Рамні</span>
+      <ScaffoldKindSelect />
       {inCalc && (
-        <>
-          <Input
-            aria-label="Клієнт / об'єкт"
-            placeholder="Клієнт / об'єкт"
-            title="Пропозиція: поле для пошуку збереженого розрахунку"
-            value={calc.client}
-            onChange={(e) => dispatch({ type: 'client', value: e.target.value })}
-            className="h-8 min-w-0 max-w-[24rem] flex-1"
-            data-testid="client"
-          />
-          <SavedMark />
-        </>
+        <SavedMark />
       )}
       {inCalc && (
         <HeaderActions

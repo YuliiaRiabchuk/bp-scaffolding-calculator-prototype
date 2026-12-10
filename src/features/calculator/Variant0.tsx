@@ -4,6 +4,7 @@ import { useCalc } from '@/state/calc-context'
 import { KitTable, TotalsTable } from './parts'
 import { ParamsForm, WallTabs } from './params'
 import { StalePricesCallout } from './chrome'
+import { ClientCard } from './client'
 
 /**
  * Варіант 0 — параметри + результат (docs/shape.md §6). Зліва колонка
@@ -13,6 +14,7 @@ export function Variant0() {
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[20rem_minmax(0,1fr)]">
       <aside className="flex min-h-0 flex-col overflow-y-auto border-r border-border" aria-label="Параметри стіни">
+        <ClientCard className="border-b border-border px-4 py-3" />
         <WallTabs className="border-b border-border px-4 py-2.5" />
         <div className="px-4 py-4">
           <ParamsForm />
