@@ -1,3 +1,4 @@
+import { cpById, cpLabel } from '@/mock/counterparties'
 import {
   DEPENDS_ON_ANCHORS,
   DEPENDS_ON_LEVELS,
@@ -24,7 +25,12 @@ export interface Wall {
 export interface Calculation {
   /** id збереженого розрахунку; null — новий, ще не збережений. */
   savedId: string | null
+  /** Контрагент з реєстру CRM; null — ще не вибрано. */
+  counterpartyId: string | null
+  /** Назва ЮО або ПІБ ФО — знімок імені контрагента для реєстру й КП. */
   client: string
+  /** Об'єкт клієнта: адреса, корпус, секція (пропозиція). */
+  object: string
   walls: Wall[]
   activeWallId: string
   /** Термін для КП, діб (пропозиція). */
@@ -60,10 +66,13 @@ export function newWall(p: Partial<WallParams> = {}, overrides: Overrides = {}):
   }
 }
 
-export function newCalc(prices: Catalog, walls: Wall[] = [newWall()], client = ''): Calculation {
+export function newCalc(prices: Catalog, walls: Wall[] = [newWall()], counterpartyId: string | null = null, object = ''): Calculation {
+  const cp = cpById(counterpartyId)
   return {
     savedId: null,
-    client,
+    counterpartyId,
+    client: cp ? cpLabel(cp) : '',
+    object,
     walls,
     activeWallId: walls[0].id,
     termDays: 30,
@@ -78,7 +87,9 @@ export function fromSaved(s: SavedCalc): Calculation {
   const walls = s.walls.map((w) => newWall(w.params, w.overrides))
   return {
     savedId: s.id,
+    counterpartyId: s.counterpartyId,
     client: s.client,
+    object: s.object,
     walls,
     activeWallId: walls[0].id,
     termDays: s.termDays,
@@ -92,7 +103,9 @@ export function fromSaved(s: SavedCalc): Calculation {
 export function toSaved(c: Calculation, id: string, savedAt: string): SavedCalc {
   return {
     id,
+    counterpartyId: c.counterpartyId,
     client: c.client,
+    object: c.object,
     savedAt,
     manager: c.manager,
     termDays: c.termDays,
@@ -135,7 +148,7 @@ export function buildScene(id: SceneId): AppInit {
     kpOpen: false,
     ...rest,
   })
-  const control = () => newCalc(CATALOG, [newWall({ height: 10, length: 57, levels: 2 })], 'ТОВ «Схід-Буд», фасад корпусу 2')
+  const control = () => newCalc(CATALOG, [newWall({ height: 10, length: 57, levels: 2 })], 'cp-1', 'фасад корпусу 2')
   switch (id) {
     case 'blank':
       return base(newCalc(CATALOG))
@@ -143,17 +156,18 @@ export function buildScene(id: SceneId): AppInit {
     case 'manual':
       return base(control())
     case 'rounding':
-      return base(newCalc(CATALOG, [newWall({ height: 9, length: 38, levels: 2 })], 'ФОП Савчук, приватний будинок'))
+      return base(newCalc(CATALOG, [newWall({ height: 9, length: 38, levels: 2 })], 'cp-2', 'приватний будинок'))
     case 'econom':
-      return base(newCalc(CATALOG, [newWall({ height: 10, length: 57, levels: 2, kind: 'econom' })], 'ТОВ «Схід-Буд», фасад корпусу 2'))
+      return base(newCalc(CATALOG, [newWall({ height: 10, length: 57, levels: 2, kind: 'econom' })], 'cp-1', 'фасад корпусу 2'))
     case 'levels':
-      return base(newCalc(CATALOG, [newWall({ height: 8, length: 12, levels: 1, anchors: false })], 'ТОВ «Дах-Сервіс»'))
+      return base(newCalc(CATALOG, [newWall({ height: 8, length: 12, levels: 1, anchors: false })], 'cp-4'))
     case 'errors':
       return base(
         newCalc(
           CATALOG,
           [newWall({ height: 6, length: 12, levels: 4 }), newWall({ height: 12, length: 24, levels: 2, anchors: false })],
-          'ТОВ «Монолит-Інвест», ЖК «Липки»',
+          'cp-3',
+          'ЖК «Липки»',
         ),
       )
     case 'saved':
@@ -163,7 +177,8 @@ export function buildScene(id: SceneId): AppInit {
         newCalc(
           CATALOG,
           [newWall({ height: 10, length: 57, levels: 2 }), newWall({ height: 6, length: 12, levels: 1, anchors: false })],
-          'ТОВ «Схід-Буд», фасад корпусу 2',
+          'cp-1',
+          'фасад корпусу 2',
         ),
         { kpOpen: true },
       )
@@ -178,7 +193,7 @@ export function buildScene(id: SceneId): AppInit {
         },
       }
       return base(
-        newCalc(catalog, [newWall({ height: 30, length: 120, levels: 3 })], 'Товариство з обмеженою відповідальністю «Будівельна компанія Північний промисловий вузол»'),
+        newCalc(catalog, [newWall({ height: 30, length: 120, levels: 3 })], 'cp-6', 'промисловий корпус 4, вул. Заводська'),
         { catalog, saved: [] },
       )
     }
@@ -189,7 +204,8 @@ export function buildScene(id: SceneId): AppInit {
 
 export type Action =
   | { type: 'load'; calc: Calculation }
-  | { type: 'client'; value: string }
+  | { type: 'client'; counterpartyId: string | null; name: string }
+  | { type: 'object'; value: string }
   | { type: 'term'; value: number }
   | { type: 'vat'; value: boolean }
   | { type: 'reprice'; prices: Catalog }
@@ -221,7 +237,9 @@ export function reducer(s: Calculation, a: Action): Calculation {
     case 'load':
       return a.calc
     case 'client':
-      return { ...s, client: a.value }
+      return { ...s, counterpartyId: a.counterpartyId, client: a.name }
+    case 'object':
+      return { ...s, object: a.value }
     case 'term':
       return { ...s, termDays: a.value }
     case 'vat':

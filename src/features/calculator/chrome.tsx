@@ -105,7 +105,7 @@ function useSavedSearch() {
   const [q, setQ] = useState('')
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return s ? saved.filter((x) => `${x.client} ${x.id} ${x.manager}`.toLowerCase().includes(s)) : saved
+    return s ? saved.filter((x) => `${x.client} ${x.object} ${x.id} ${x.manager}`.toLowerCase().includes(s)) : saved
   }, [saved, q])
   return { q, setQ, list, total: saved.length }
 }
@@ -187,7 +187,10 @@ export function SavedRegistry({ onBack }: { onBack?: () => void }) {
                     className="cursor-pointer transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
                   >
                     <td className={cn(CELL, 'whitespace-nowrap font-mono text-mono text-muted-fg')}>{s.id}</td>
-                    <td className={cn(CELL, 'font-medium text-fg')}>{s.client || 'Без клієнта'}</td>
+                    <td className={cn(CELL, 'text-fg')}>
+                      <span className="font-medium">{s.client || 'Без клієнта'}</span>
+                      {s.object && <span className="text-muted-fg">, {s.object}</span>}
+                    </td>
                     <td className={cn(CELL, 'tabular-nums')}>{wallsLabel(s)}</td>
                     <td className={cn(CELL, 'text-right tabular-nums')}>{t ? m2(t.area) : '—'}</td>
                     <td className={cn(CELL, 'text-right font-semibold tabular-nums text-fg')}>{t ? money(t.rentMonth) : '—'}</td>
@@ -243,7 +246,10 @@ export function SavedList() {
                   active && 'bg-muted',
                 )}
               >
-                <span className="line-clamp-2 text-body font-medium text-fg">{s.client || 'Без клієнта'}</span>
+                <span className="line-clamp-2 text-body font-medium text-fg">
+                  {s.client || 'Без клієнта'}
+                  {s.object && <span className="font-normal text-muted-fg">, {s.object}</span>}
+                </span>
                 <span className="flex items-center gap-2 text-label text-muted-fg">
                   <span className="tabular-nums">{dateUa(s.savedAt)}</span>
                   <span className="truncate">{wallsLabel(s)} м</span>
@@ -434,7 +440,10 @@ export function KpSheet() {
           {calc.savedId ? `№ ${calc.savedId} ` : ''}від {dateUa(TODAY)}
         </span>
       </div>
-      <p className="mt-1 text-[12px]">Для: {calc.client || '—'}</p>
+      <p className="mt-1 text-[12px]">
+        Для: {calc.client || '—'}
+        {calc.object ? `, ${calc.object}` : ''}
+      </p>
       <p className="mt-4">Надаємо вам нашу комерційну пропозицію на оренду рамних лісів.</p>
 
       <table className="mt-4 w-full border-collapse text-[11.5px]">

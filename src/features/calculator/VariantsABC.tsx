@@ -12,6 +12,7 @@ import { KitTable, useResetGuard } from './parts'
 import { ParamsForm, WallTabs } from './params'
 import { KpControls, KpSheet, SavedList, StalePricesCallout } from './chrome'
 import { KitHeader } from './Variant0'
+import { ClientCard } from './client'
 
 /* ─── Спільне для A, B, C ──────────────────────────────────────────── */
 
@@ -75,6 +76,7 @@ export function VariantA() {
   const many = calc.walls.length > 1
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <ClientCard inline className="shrink-0 border-b border-border px-5 py-2.5" />
       <div className="shrink-0 border-b border-border px-5 pb-3 pt-2.5">
         <WallTabs className="mb-3" />
         <ParamsForm key={calc.activeWallId} layout="row" rounding="popover" />
@@ -196,6 +198,7 @@ export function VariantB() {
         </div>
       </section>
       <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-l border-border p-4" aria-label="Підсумки">
+        <ClientCard className="border-b border-border pb-4" />
         <TotalsRail />
         <div className="mt-auto flex flex-col gap-2">
           {step !== '1' && (
@@ -319,6 +322,7 @@ export function VariantC() {
         </div>
       </section>
       <aside className="flex min-h-0 flex-col gap-5 overflow-y-auto border-l border-border p-4" aria-label="Підсумки">
+        <ClientCard className="border-b border-border pb-4" />
         <RoundingCard />
         <TotalsRail />
         <div className="mt-auto flex flex-col gap-2">
