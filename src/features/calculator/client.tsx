@@ -242,6 +242,7 @@ export function ClientPicker({ className }: { className?: string }) {
         <button
           type="button"
           data-testid="client"
+          title={selected ? cpLabel(selected) : undefined}
           className={cn(
             'flex h-8 w-full items-center gap-2 rounded-md border px-2.5 text-left text-body transition-[border-color,background-color] duration-150 ease-out',
             open ? 'border-border-focus bg-muted' : 'border-border-strong bg-card hover:border-border-hover',
