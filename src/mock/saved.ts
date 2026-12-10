@@ -1,0 +1,76 @@
+import type { Catalog, Overrides, WallParams } from '@/domain/scaffold'
+import { CATALOG } from './catalog'
+
+/**
+ * Три збережені розрахунки-заглушки для сцен 7–9. Клієнти вигадані.
+ * Кожен тримає знімок цін на дату збереження (questions.md, А3): суми
+ * заморожені, поки менеджер не натисне «Перерахувати за поточними цінами».
+ */
+export interface SavedCalc {
+  id: string
+  client: string
+  savedAt: string
+  manager: string
+  termDays: number
+  vat: boolean
+  walls: { params: WallParams; overrides: Overrides }[]
+  prices: Catalog
+}
+
+const p = (x: Partial<WallParams>): WallParams => ({
+  height: 10,
+  length: 57,
+  heightPick: null,
+  lengthPick: null,
+  levels: 2,
+  levelsNoBoards: 0,
+  anchors: true,
+  kind: 'standard',
+  ...x,
+})
+
+/** Ціни до листопадового прайсу заводу: горизонталь 170, рама прохідна 1 050. */
+const OCTOBER: Catalog = {
+  ...CATALOG,
+  items: {
+    ...CATALOG.items,
+    horizontal: { ...CATALOG.items.horizontal, price: 170 },
+    'frame-pass': { ...CATALOG.items['frame-pass'], price: 1050 },
+  },
+}
+
+export const SAVED: SavedCalc[] = [
+  {
+    id: 'Р-00142',
+    client: 'ТОВ «Схід-Буд», фасад корпусу 2',
+    savedAt: '2026-11-10',
+    manager: 'Олена Коваль',
+    termDays: 30,
+    vat: true,
+    walls: [{ params: p({}), overrides: {} }],
+    prices: OCTOBER,
+  },
+  {
+    id: 'Р-00151',
+    client: 'ФОП Савчук, приватний будинок',
+    savedAt: '2026-11-21',
+    manager: 'Олена Коваль',
+    termDays: 14,
+    vat: false,
+    walls: [
+      { params: p({ height: 6, length: 9, levels: 1, anchors: false }), overrides: {} },
+      { params: p({ height: 4, length: 6, levels: 1, anchors: false }), overrides: { jack: 0 } },
+    ],
+    prices: CATALOG,
+  },
+  {
+    id: 'Р-00163',
+    client: 'ТОВ «Монолит-Інвест», ЖК «Липки», секція Б',
+    savedAt: '2026-12-02',
+    manager: 'Петро Мельник',
+    termDays: 60,
+    vat: true,
+    walls: [{ params: p({ height: 9, length: 38, levels: 2, lengthPick: 'down' }), overrides: {} }],
+    prices: CATALOG,
+  },
+]

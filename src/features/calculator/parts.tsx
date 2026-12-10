@@ -1,0 +1,464 @@
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { Minus, Plus, RotateCcw } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { CELL, FULL_BLEED, HEAD_CELL } from '@/components/crm-table'
+import {
+  ELEMENT_ORDER,
+  rentFor,
+  type ElementId,
+  type Pick,
+  type Quantities,
+  type RoundOptions,
+  type Totals,
+} from '@/domain/scaffold'
+import { amount, kg, m2, money, parseNum, rate } from '@/lib/format'
+import { hasOverrides, type Action, type Wall } from '@/state/calc'
+import { useCalc } from '@/state/calc-context'
+
+/* ─── Поле числа ───────────────────────────────────────────────────── */
+
+/**
+ * Числове поле з чернеткою. `live` — значення йде в розрахунок з кожним
+ * натисканням; інакше — на blur / Enter (коли зміна скидає ручні правки і
+ * питати «скинути?» на кожну цифру не можна).
+ */
+export function NumberField({
+  label,
+  hint,
+  value,
+  onCommit,
+  live,
+  invalid,
+  className,
+  inputClassName,
+  testId,
+}: {
+  label: ReactNode
+  hint?: ReactNode
+  value: number | null
+  onCommit: (v: number | null) => void
+  live: boolean
+  invalid?: boolean
+  className?: string
+  inputClassName?: string
+  testId?: string
+}) {
+  const id = useId()
+  const [draft, setDraft] = useState(value == null ? '' : String(value).replace('.', ','))
+  useEffect(() => {
+    setDraft((d) => (parseNum(d) === value ? d : value == null ? '' : String(value).replace('.', ',')))
+  }, [value])
+  const commit = () => {
+    const n = parseNum(draft)
+    if (n !== value) onCommit(n)
+  }
+  return (
+    <div className={cn('flex flex-col gap-1', className)}>
+      <label htmlFor={id} className="text-label font-medium text-fg-2">
+        {label}
+      </label>
+      <Input
+        id={id}
+        inputMode="decimal"
+        autoComplete="off"
+        value={draft}
+        aria-invalid={invalid || undefined}
+        data-testid={testId}
+        className={cn('tabular-nums', inputClassName)}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          if (live) {
+            const n = parseNum(e.target.value)
+            if (n !== value && (n != null || e.target.value === '')) onCommit(n)
+          }
+        }}
+        onBlur={() => !live && commit()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !live) commit()
+        }}
+      />
+      {hint && <span className="text-label text-muted-fg">{hint}</span>}
+    </div>
+  )
+}
+
+/* ─── Скидання правок (Б2) ─────────────────────────────────────────── */
+
+/**
+ * Зміна розміру, округлення або стандарт/економ перераховує всю комплектацію.
+ * Якщо в стіні є ручні правки — спершу підтвердження.
+ */
+export function useResetGuard() {
+  const { dispatch } = useCalc()
+  const [pending, setPending] = useState<{ action: Action; count: number } | null>(null)
+  const guard = (wall: Wall, action: Action) => {
+    if (hasOverrides(wall)) setPending({ action, count: Object.keys(wall.overrides).length })
+    else dispatch(action)
+  }
+  const dialog = (
+    <Dialog open={pending != null} onOpenChange={(o) => !o && setPending(null)}>
+      <DialogContent showCloseButton={false} className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Перерахувати комплектацію?</DialogTitle>
+          <DialogDescription>
+            Новий розмір або вид лісів перераховує склад стіни. Ручні правки ({pending?.count}) буде скинуто.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="secondary" onClick={() => setPending(null)}>
+            Залишити як є
+          </Button>
+          <Button
+            autoFocus
+            onClick={() => {
+              if (pending) dispatch(pending.action)
+              setPending(null)
+            }}
+          >
+            Перерахувати
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+  return { guard, dialog }
+}
+
+/* ─── Округлення (Б3) ──────────────────────────────────────────────── */
+
+export function RoundingPick({
+  wall,
+  dim,
+  opts,
+  onPick,
+}: {
+  wall: Wall
+  dim: 'height' | 'length'
+  opts: RoundOptions | null
+  onPick: (p: Pick) => void
+}) {
+  const { calc } = useCalc()
+  if (!opts) return null
+  const sections = (m: number) => m / (dim === 'height' ? 2 : 3)
+  if (opts.exact) {
+    return (
+      <p className="text-label text-muted-fg">
+        Кратно секції: {sections(opts.up)} {dim === 'height' ? 'вгору' : 'вшир'}
+      </p>
+    )
+  }
+  if (opts.down == null) {
+    return <p className="text-label text-muted-fg">Менше за секцію: рахуємо {opts.up} м</p>
+  }
+  const current = (dim === 'height' ? wall.params.heightPick : wall.params.lengthPick) ?? opts.preferred
+  const label = (p: Pick, m: number) => {
+    const r = rentFor(wall.params, dim, p, calc.prices)
+    return (
+      <span className="tabular-nums">
+        {m} м{r != null && <span className="text-muted-fg"> · {money(r)}</span>}
+      </span>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <SegmentedControl<Pick>
+        size="sm"
+        fullWidth
+        ariaLabel={dim === 'height' ? 'Округлення висоти' : 'Округлення довжини'}
+        value={current}
+        onChange={onPick}
+        options={[
+          { value: 'down', label: label('down', opts.down), testId: `${dim}-down` },
+          { value: 'up', label: label('up', opts.up), testId: `${dim}-up` },
+        ]}
+      />
+      <span className="text-label text-muted-fg">Оренда на місяць; за замовчуванням ближчий</span>
+    </div>
+  )
+}
+
+/* ─── Підсумки ─────────────────────────────────────────────────────── */
+
+export function TotalsTable() {
+  const { calc, results, total } = useCalc()
+  const many = calc.walls.length > 1
+  const row = (key: string, label: ReactNode, t: Totals | null, strong = false) => (
+    <tr key={key} className={cn(strong && 'bg-muted/50')}>
+      <td className={cn(CELL, 'whitespace-nowrap font-medium text-fg')}>{label}</td>
+      <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{t ? m2(t.area) : '—'}</td>
+      <td className={cn(CELL, 'text-right tabular-nums font-semibold text-fg', strong && 'text-title')} data-testid={strong || !many ? 'rent-month' : undefined}>
+        {t ? money(t.rentMonth) : '—'}
+      </td>
+      <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{t ? rate(t.ratePerM2Day) : '—'}</td>
+      <td className={cn(CELL, 'text-right tabular-nums font-semibold text-fg', strong && 'text-title')} data-testid={strong || !many ? 'deposit' : undefined}>
+        {t ? money(t.deposit) : '—'}
+      </td>
+      <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{t ? kg(t.weight) : '—'}</td>
+      <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{t ? money(t.purchase) : '—'}</td>
+      <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{t ? money(t.sale) : '—'}</td>
+    </tr>
+  )
+  return (
+    <table className={cn('w-full border-collapse [&_th]:border-t-0', FULL_BLEED)} data-testid="totals">
+      <thead>
+        <tr>
+          <th className={HEAD_CELL}>{many ? 'Стіна' : ''}</th>
+          <th className={cn(HEAD_CELL, 'text-right')}>Площа</th>
+          <th className={cn(HEAD_CELL, 'text-right')}>Оренда / міс.</th>
+          <th className={cn(HEAD_CELL, 'text-right')}>За м² / добу</th>
+          <th className={cn(HEAD_CELL, 'text-right')}>Застава</th>
+          <th className={cn(HEAD_CELL, 'text-right')}>Вага</th>
+          <th className={cn(HEAD_CELL, 'text-right')}>Закупівельна</th>
+          <th className={cn(HEAD_CELL, 'text-right')}>Продаж</th>
+        </tr>
+      </thead>
+      <tbody>
+        {calc.walls.map((w, i) => {
+          const r = results[i]
+          const size = r.height != null && r.length != null ? `${r.height} × ${r.length} м` : 'розмір не задано'
+          return row(w.id, many ? `Стіна ${i + 1} · ${size}` : size, r.totals)
+        })}
+        {many && row('total', 'Разом', total, true)}
+      </tbody>
+    </table>
+  )
+}
+
+/* ─── Комплектація ─────────────────────────────────────────────────── */
+
+/** Рядки, які показуємо: горизонталь іншого виду лісів ховаємо. */
+function visibleRows(kind: 'standard' | 'econom' | 'mixed'): ElementId[] {
+  if (kind === 'mixed') return ELEMENT_ORDER
+  return ELEMENT_ORDER.filter((id) => (kind === 'econom' ? id !== 'horizontal' : id !== 'horizontal-econom'))
+}
+
+function QtyInput({
+  value,
+  base,
+  name,
+  onChange,
+  narrow,
+}: {
+  value: number
+  base: number
+  name: string
+  onChange: (v: number | null) => void
+  narrow?: boolean
+}) {
+  const [draft, setDraft] = useState(String(value))
+  useEffect(() => setDraft((d) => (parseNum(d) === value ? d : String(value))), [value])
+  return (
+    <Input
+      aria-label={`Кількість: ${name}`}
+      inputMode="numeric"
+      value={draft}
+      className={cn('h-7 text-right tabular-nums', narrow ? 'w-14' : 'w-[4.5rem]')}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        const n = parseNum(e.target.value)
+        if (n == null || n < 0 || !Number.isInteger(n)) return
+        onChange(n === base ? null : n)
+      }}
+      onBlur={() => {
+        if (parseNum(draft) == null) {
+          setDraft(String(value))
+        }
+      }}
+      onFocus={(e) => e.currentTarget.select()}
+    />
+  )
+}
+
+/** −/+ біля кількості (варіант A); Shift — крок 10. */
+function QtyStepper({
+  value,
+  base,
+  name,
+  onChange,
+}: {
+  value: number
+  base: number
+  name: string
+  onChange: (v: number | null) => void
+}) {
+  const set = (n: number) => {
+    const v = Math.max(0, n)
+    onChange(v === base ? null : v)
+  }
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-7"
+        aria-label={`Менше: ${name}`}
+        title="Shift — по 10"
+        disabled={value === 0}
+        onClick={(e) => set(value - (e.shiftKey ? 10 : 1))}
+      >
+        <Minus />
+      </Button>
+      <QtyInput value={value} base={base} name={name} onChange={onChange} narrow />
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-7"
+        aria-label={`Більше: ${name}`}
+        title="Shift — по 10"
+        onClick={(e) => set(value + (e.shiftKey ? 10 : 1))}
+      >
+        <Plus />
+      </Button>
+    </span>
+  )
+}
+
+export type QtyMode = 'input' | 'stepper' | 'readonly'
+
+/**
+ * Склад активної стіни з правкою або сума по всіх стінах (лише читання).
+ * `qty` — як правиться кількість: інлайн-поле (0, C), −/+ (A), лише читання
+ * (B, поки не ввімкнено «Редагувати склад»).
+ */
+export function KitTable({ mode, qty = 'input', compact }: { mode: 'wall' | 'all'; qty?: QtyMode; compact?: boolean }) {
+  const { calc, dispatch, results } = useCalc()
+  const idx = calc.walls.findIndex((w) => w.id === calc.activeWallId)
+  const wall = calc.walls[idx]
+  const r = results[idx]
+
+  let quantities: Quantities | null
+  let base: Quantities | null
+  let kind: 'standard' | 'econom' | 'mixed'
+  if (mode === 'all') {
+    const list = results.map((x) => x.quantities).filter((q): q is Quantities => q != null)
+    quantities = list.length
+      ? (Object.fromEntries(ELEMENT_ORDER.map((id) => [id, list.reduce((s, q) => s + q[id], 0)])) as Quantities)
+      : null
+    base = quantities
+    const kinds = new Set(calc.walls.map((w) => w.params.kind))
+    kind = kinds.size > 1 ? 'mixed' : (calc.walls[0].params.kind)
+  } else {
+    quantities = r.quantities
+    base = r.base
+    kind = wall.params.kind
+  }
+
+  if (!quantities || !base) {
+    return (
+      <div className="grid h-full place-items-center p-8 text-center">
+        <p className="max-w-sm text-body text-muted-fg">
+          {r.levelsError
+            ? 'Виправте кількість рівнів настилу, і комплектація порахується.'
+            : 'Введіть висоту й довжину стіни — комплектація, вага й оренда з’являться тут.'}
+        </p>
+      </div>
+    )
+  }
+
+  let sumQty = 0
+  let sumWeight = 0
+  let sumPrice = 0
+  const rows = visibleRows(kind)
+  for (const id of rows) {
+    sumQty += quantities[id]
+    sumWeight += quantities[id] * calc.prices.items[id].weight
+    sumPrice += quantities[id] * calc.prices.items[id].price
+  }
+
+  return (
+    <table className={cn('w-full border-collapse', FULL_BLEED)} data-testid="kit">
+      <thead>
+        <tr>
+          <th className={HEAD_CELL}>Елемент</th>
+          <th className={cn(HEAD_CELL, 'text-right', qty === 'stepper' ? 'w-[11rem]' : 'w-[8.5rem]')}>К-сть, шт.</th>
+          <th className={cn(HEAD_CELL, 'text-right')}>Ціна</th>
+          {!compact && <th className={cn(HEAD_CELL, 'text-right')}>Вага, шт.</th>}
+          <th className={cn(HEAD_CELL, 'text-right')}>Вага</th>
+          <th className={cn(HEAD_CELL, 'text-right')}>Сума</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((id) => {
+          const item = calc.prices.items[id]
+          const q = quantities[id]
+          const changed = mode === 'wall' && wall.overrides[id] != null
+          const editable = mode === 'wall' && qty !== 'readonly'
+          return (
+            <tr key={id} data-element={id} className={cn(q === 0 && !changed && 'text-muted-fg')}>
+              <td className={cn(CELL, 'text-fg')}>
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className={cn('min-w-0', q === 0 && !changed && 'text-muted-fg')}>{item.name}</span>
+                  {changed && <Badge variant="warning">змінено</Badge>}
+                </span>
+              </td>
+              <td className={cn(CELL, 'py-1 text-right')}>
+                {editable ? (
+                  <span className="inline-flex items-center justify-end gap-1">
+                    {changed && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-7"
+                            aria-label={`Повернути розрахункове: ${base[id]}`}
+                            onClick={() => dispatch({ type: 'override', id: wall.id, element: id, value: null })}
+                          >
+                            <RotateCcw />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Повернути розрахункове: {base[id]}</TooltipContent>
+                      </Tooltip>
+                    )}
+                    {qty === 'stepper' ? (
+                      <QtyStepper
+                        value={q}
+                        base={base[id]}
+                        name={item.name}
+                        onChange={(v) => dispatch({ type: 'override', id: wall.id, element: id, value: v })}
+                      />
+                    ) : (
+                      <QtyInput
+                        value={q}
+                        base={base[id]}
+                        name={item.name}
+                        onChange={(v) => dispatch({ type: 'override', id: wall.id, element: id, value: v })}
+                      />
+                    )}
+                  </span>
+                ) : (
+                  <span className="pr-2.5 tabular-nums text-fg">{amount(q)}</span>
+                )}
+              </td>
+              <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{money(item.price)}</td>
+              {!compact && <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{item.weight.toLocaleString('uk-UA')} кг</td>}
+              <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{kg(q * item.weight)}</td>
+              <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{money(q * item.price)}</td>
+            </tr>
+          )
+        })}
+        <tr>
+          <td className={cn(CELL, 'border-b-0 font-medium text-fg')}>Разом</td>
+          <td className={cn(CELL, 'border-b-0 pr-2.5 text-right font-medium tabular-nums text-fg')}>{amount(sumQty)}</td>
+          <td className={cn(CELL, 'border-b-0')} />
+          {!compact && <td className={cn(CELL, 'border-b-0')} />}
+          <td className={cn(CELL, 'border-b-0 text-right font-medium tabular-nums text-fg')}>{kg(sumWeight)}</td>
+          <td className={cn(CELL, 'border-b-0 text-right font-medium tabular-nums text-fg')}>{money(sumPrice)}</td>
+        </tr>
+      </tbody>
+    </table>
+  )
+}
