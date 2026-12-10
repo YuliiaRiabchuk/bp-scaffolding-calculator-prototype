@@ -3,3 +3,4 @@ dist
 reference/*.png
 *.tsbuildinfo
 reference/*.xls
+.vite
