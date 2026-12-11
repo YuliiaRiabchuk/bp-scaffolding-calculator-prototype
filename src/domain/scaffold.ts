@@ -28,8 +28,19 @@ export const ELEMENT_ORDER: ElementId[] = [
   'anchor',
 ]
 
+/**
+ * Комплектуючі поза стандартним складом: менеджер додає їх у стіну з каталогу.
+ * Перелік і ціни — приклади, справжнього списку ще немає.
+ */
+export type ExtraId = 'base-plate' | 'wheel' | 'diagonal-2' | 'horizontal-2' | 'deck-metal'
+export type KitId = ElementId | ExtraId
+
+export const EXTRA_ORDER: ExtraId[] = ['base-plate', 'wheel', 'diagonal-2', 'horizontal-2', 'deck-metal']
+export const KIT_ORDER: KitId[] = [...ELEMENT_ORDER, ...EXTRA_ORDER]
+export const isExtra = (id: KitId): id is ExtraId => (EXTRA_ORDER as KitId[]).includes(id)
+
 export interface CatalogItem {
-  id: ElementId
+  id: KitId
   name: string
   /** Закупівельна ціна, грн. */
   price: number
@@ -38,7 +49,7 @@ export interface CatalogItem {
 }
 
 export interface Catalog {
-  items: Record<ElementId, CatalogItem>
+  items: Record<KitId, CatalogItem>
   /** Окупність рамних лісів, місяців: за нею рахується доба. Місяць, 2 і 3 місяці додають 1, 2 і 3. */
   paybackMonths: number
   /** Націнка продажу, множник. */
@@ -98,7 +109,7 @@ export interface KitInput {
   kind: Kind
 }
 
-export type Quantities = Record<ElementId, number>
+export type Quantities = Record<ElementId, number> & Partial<Record<ExtraId, number>>
 
 export function zeroQuantities(): Quantities {
   return Object.fromEntries(ELEMENT_ORDER.map((id) => [id, 0])) as Quantities
@@ -124,13 +135,20 @@ export function kitQuantities(k: KitInput): Quantities {
 export const DEPENDS_ON_LEVELS: ElementId[] = ['deck', 'deck-support']
 export const DEPENDS_ON_ANCHORS: ElementId[] = ['anchor']
 
-export type Overrides = Partial<Record<ElementId, number>>
+/** Ручні правки складу: число — своя кількість, `null` — елемент прибрано з комплекту. */
+export type Overrides = Partial<Record<KitId, number | null>>
+
+/** Стандартний елемент у складі, поки його не прибрали; додатковий — коли його додали. */
+export function inKit(id: KitId, o: Overrides): boolean {
+  return isExtra(id) ? o[id] != null : o[id] !== null
+}
 
 export function applyOverrides(base: Quantities, o: Overrides): Quantities {
   const q = { ...base }
-  for (const id of ELEMENT_ORDER) {
+  for (const id of KIT_ORDER) {
     const v = o[id]
     if (v != null) q[id] = v
+    else if (v === null && !isExtra(id)) q[id] = 0
   }
   return q
 }
@@ -180,9 +198,10 @@ export function totals(q: Quantities, height: number, length: number, c: Catalog
   const area = height * length
   let weight = 0
   let purchase = 0
-  for (const id of ELEMENT_ORDER) {
-    weight += q[id] * c.items[id].weight
-    purchase += q[id] * c.items[id].price
+  for (const id of KIT_ORDER) {
+    const n = q[id] ?? 0
+    weight += n * c.items[id].weight
+    purchase += n * c.items[id].price
   }
   const rent = (days: number) => rentForTerm(purchase, c.paybackMonths, days)
   const rentMonth = rent(30)

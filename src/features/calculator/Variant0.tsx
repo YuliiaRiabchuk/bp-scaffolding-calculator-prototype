@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useCalc } from '@/state/calc-context'
 import { KitTable, RentTerms, TotalsTable } from './parts'
@@ -25,7 +25,7 @@ export function Variant0() {
   )
 }
 
-export function KitHeader({ kitMode, setKitMode, hint }: { kitMode: 'wall' | 'all'; setKitMode: (m: 'wall' | 'all') => void; hint?: string }) {
+export function KitHeader({ kitMode, setKitMode, hint }: { kitMode: 'wall' | 'all'; setKitMode: (m: 'wall' | 'all') => void; hint?: ReactNode }) {
   const { calc } = useCalc()
   const many = calc.walls.length > 1
   const n = calc.walls.findIndex((w) => w.id === calc.activeWallId) + 1

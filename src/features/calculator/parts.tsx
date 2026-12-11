@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Minus, Plus, RotateCcw } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -16,7 +16,9 @@ import {
 } from '@/components/ui/dialog'
 import { CELL, FULL_BLEED, HEAD_CELL } from '@/components/crm-table'
 import {
-  ELEMENT_ORDER,
+  inKit,
+  isExtra,
+  KIT_ORDER,
   rentFor,
   type Pick,
   type Quantities,
@@ -351,20 +353,40 @@ export type QtyMode = 'input' | 'stepper' | 'readonly'
 /**
  * Склад активної стіни з правкою або сума по всіх стінах (лише читання).
  * `qty` — як правиться кількість: інлайн-поле (0, C), −/+ (A), лише читання
- * (B, поки не ввімкнено «Редагувати склад»).
+ * (B, поки не ввімкнено «Редагувати склад»). `onAdd` (D) — склад можна міняти:
+ * «+» на нижній межі останнього рядка відкриває каталог, кошик прибирає рядок.
  */
-export function KitTable({ mode, qty = 'input', compact }: { mode: 'wall' | 'all'; qty?: QtyMode; compact?: boolean }) {
+export function KitTable({
+  mode,
+  qty = 'input',
+  compact,
+  onAdd,
+  addOpen,
+}: {
+  mode: 'wall' | 'all'
+  qty?: QtyMode
+  compact?: boolean
+  onAdd?: () => void
+  addOpen?: boolean
+}) {
   const { calc, dispatch, results } = useCalc()
   const idx = calc.walls.findIndex((w) => w.id === calc.activeWallId)
   const wall = calc.walls[idx]
   const r = results[idx]
+
+  // Каталог знизу звужує таблицю: тримаємо «+» і щойно доданий рядок на видноті.
+  const addRef = useRef<HTMLButtonElement>(null)
+  const inKitCount = KIT_ORDER.filter((id) => inKit(id, wall.overrides)).length
+  useEffect(() => {
+    if (addOpen) addRef.current?.scrollIntoView({ block: 'end' })
+  }, [addOpen, inKitCount])
 
   let quantities: Quantities | null
   let base: Quantities | null
   if (mode === 'all') {
     const list = results.map((x) => x.quantities).filter((q): q is Quantities => q != null)
     quantities = list.length
-      ? (Object.fromEntries(ELEMENT_ORDER.map((id) => [id, list.reduce((s, q) => s + q[id], 0)])) as Quantities)
+      ? (Object.fromEntries(KIT_ORDER.map((id) => [id, list.reduce((s, q) => s + (q[id] ?? 0), 0)])) as Quantities)
       : null
     base = quantities
   } else {
@@ -387,37 +409,44 @@ export function KitTable({ mode, qty = 'input', compact }: { mode: 'wall' | 'all
   let sumQty = 0
   let sumWeight = 0
   let sumPrice = 0
-  const rows = ELEMENT_ORDER
+  const rows = KIT_ORDER.filter((id) => (mode === 'all' ? calc.walls.some((w) => inKit(id, w.overrides)) : inKit(id, wall.overrides)))
   for (const id of rows) {
-    sumQty += quantities[id]
-    sumWeight += quantities[id] * calc.prices.items[id].weight
-    sumPrice += quantities[id] * calc.prices.items[id].price
+    const n = quantities[id] ?? 0
+    sumQty += n
+    sumWeight += n * calc.prices.items[id].weight
+    sumPrice += n * calc.prices.items[id].price
   }
+  const custom = onAdd != null && mode === 'wall'
 
   return (
-    <table className={cn('w-full border-collapse', FULL_BLEED)} data-testid="kit">
+    <table className={cn('w-full border-collapse', FULL_BLEED, '@max-[500px]:[&_:is(td,th):not(:first-child):not(:last-child)]:px-2')} data-testid="kit">
       <thead>
         <tr>
           <th className={HEAD_CELL}>Елемент</th>
-          <th className={cn(HEAD_CELL, 'text-right', qty === 'stepper' ? 'w-[11rem]' : 'w-[8.5rem]')}>К-сть, шт.</th>
+          <th className={cn(HEAD_CELL, 'text-right', qty === 'stepper' ? 'w-[11rem]' : 'w-[8.5rem]')}>{qty === 'stepper' ? 'К-сть, шт.' : <span className="pr-[11px]">К-сть, шт.</span>}</th>
           <th className={cn(HEAD_CELL, 'text-right')}>Ціна</th>
           {!compact && <th className={cn(HEAD_CELL, 'text-right')}>Вага, шт.</th>}
           <th className={cn(HEAD_CELL, 'text-right')}>Вага</th>
           <th className={cn(HEAD_CELL, 'text-right')}>Сума</th>
+          {custom && <th className={cn(HEAD_CELL, 'w-10')} aria-label="Прибрати" />}
         </tr>
       </thead>
       <tbody>
-        {rows.map((id) => {
+        {rows.map((id, i) => {
           const item = calc.prices.items[id]
-          const q = quantities[id]
-          const changed = mode === 'wall' && wall.overrides[id] != null
+          const q = quantities[id] ?? 0
+          const added = isExtra(id)
+          // У додаткового розрахункової кількості немає: -1 ніколи не збігається з введеним.
+          const baseQty = isExtra(id) ? -1 : base[id]
+          const changed = mode === 'wall' && !added && wall.overrides[id] != null
           const editable = mode === 'wall' && qty !== 'readonly'
           return (
-            <tr key={id} data-element={id} className={cn(q === 0 && !changed && 'text-muted-fg')}>
+            <tr key={id} data-element={id} className={cn(q === 0 && !changed && 'text-muted-fg', custom && i === rows.length - 1 && '[&>td]:pb-[18px]')}>
               <td className={cn(CELL, 'text-fg')}>
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className={cn('min-w-0', q === 0 && !changed && 'text-muted-fg')}>{item.name}</span>
+                  <span className={cn('min-w-0', q === 0 && !changed && 'text-muted-fg')}>{item.name.replace(/(\d) (?=мм?(?:\s|$))/g, '$1\u00a0')}</span>
                   {changed && <Badge variant="warning">змінено</Badge>}
+                  {added && <Badge variant="accent">додано</Badge>}
                 </span>
               </td>
               <td className={cn(CELL, 'py-1 text-right')}>
@@ -430,26 +459,26 @@ export function KitTable({ mode, qty = 'input', compact }: { mode: 'wall' | 'all
                             variant="ghost"
                             size="icon"
                             className="size-7"
-                            aria-label={`Повернути розрахункове: ${base[id]}`}
+                            aria-label={`Повернути розрахункове: ${baseQty}`}
                             onClick={() => dispatch({ type: 'override', id: wall.id, element: id, value: null })}
                           >
                             <RotateCcw />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>Повернути розрахункове: {base[id]}</TooltipContent>
+                        <TooltipContent>Повернути розрахункове: {baseQty}</TooltipContent>
                       </Tooltip>
                     )}
                     {qty === 'stepper' ? (
                       <QtyStepper
                         value={q}
-                        base={base[id]}
+                        base={baseQty}
                         name={item.name}
                         onChange={(v) => dispatch({ type: 'override', id: wall.id, element: id, value: v })}
                       />
                     ) : (
                       <QtyInput
                         value={q}
-                        base={base[id]}
+                        base={baseQty}
                         name={item.name}
                         onChange={(v) => dispatch({ type: 'override', id: wall.id, element: id, value: v })}
                       />
@@ -463,16 +492,52 @@ export function KitTable({ mode, qty = 'input', compact }: { mode: 'wall' | 'all
               {!compact && <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{item.weight.toLocaleString('uk-UA')} кг</td>}
               <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{kg(q * item.weight)}</td>
               <td className={cn(CELL, 'whitespace-nowrap text-right tabular-nums')}>{money(q * item.price)}</td>
+              {custom && (
+                <td className={cn(CELL, 'py-1 pl-0 text-right')}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="-mr-2 size-7 text-muted-fg hover:bg-danger-soft hover:text-danger-fg"
+                    aria-label={`Прибрати комплектуюче: ${item.name}`}
+                    title="Прибрати комплектуюче"
+                    onClick={() => dispatch({ type: 'kit-remove', id: wall.id, element: id })}
+                  >
+                    <Trash2 />
+                  </Button>
+                </td>
+              )}
             </tr>
           )
         })}
-        <tr>
+        {custom && (
+          <tr className="relative">
+            <td colSpan={compact ? 6 : 7} className="h-0 border-0 p-0">
+              {/* Як `HoverAddButton` під складом комплекту в оформленні оренди CRM. */}
+              <button
+                ref={addRef}
+                type="button"
+                aria-label="Додати комплектуюче"
+                title="Додати комплектуюче"
+                aria-expanded={addOpen}
+                onClick={onAdd}
+                data-testid="kit-add"
+                className="absolute -top-3.5 left-1/2 scroll-mb-12 -ml-3.5 grid size-7 place-items-center rounded-full border border-border bg-card text-muted-fg shadow-md transition-colors hover:bg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg active:scale-[0.96]"
+              >
+                <Plus className="size-4" aria-hidden />
+              </button>
+            </td>
+          </tr>
+        )}
+        <tr className={cn(custom && '[&>td]:py-3.5')}>
           <td className={cn(CELL, 'border-b-0 font-medium text-fg')}>Разом</td>
-          <td className={cn(CELL, 'border-b-0 pr-2.5 text-right font-medium tabular-nums text-fg')}>{amount(sumQty)}</td>
+          <td className={cn(CELL, 'border-b-0 text-right font-medium tabular-nums text-fg', qty === 'stepper' && 'pr-2.5')}>
+            {qty === 'stepper' ? amount(sumQty) : <span className="pr-[11px]">{amount(sumQty)}</span>}
+          </td>
           <td className={cn(CELL, 'border-b-0')} />
           {!compact && <td className={cn(CELL, 'border-b-0')} />}
           <td className={cn(CELL, 'border-b-0 whitespace-nowrap text-right font-medium tabular-nums text-fg')}>{kg(sumWeight)}</td>
           <td className={cn(CELL, 'border-b-0 whitespace-nowrap text-right font-medium tabular-nums text-fg')}>{money(sumPrice)}</td>
+          {custom && <td className={cn(CELL, 'border-b-0')} />}
         </tr>
       </tbody>
     </table>

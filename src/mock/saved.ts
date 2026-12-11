@@ -1,4 +1,5 @@
 import type { Catalog, Overrides, WallParams } from '@/domain/scaffold'
+import type { Delivery } from '@/state/calc'
 import { CATALOG } from './catalog'
 
 /**
@@ -13,6 +14,9 @@ export interface SavedCalc {
   object: string
   savedAt: string
   manager: string
+  /** Застава, поставлена вручну; немає — розрахункова. */
+  deposit?: number | null
+  delivery?: Delivery
   termDays: number
   vat: boolean
   walls: { params: WallParams; overrides: Overrides }[]

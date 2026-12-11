@@ -32,7 +32,7 @@ const CHROME = argOf(
         ? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
         : '/usr/bin/google-chrome'),
 )
-const VARIANTS = argOf('--variants', '0,A,B,C').split(',')
+const VARIANTS = argOf('--variants', '0,A,B,C,D').split(',')
 const MD = argOf('--md', null)
 const W = 1366
 const H = 768
@@ -87,6 +87,7 @@ const ROUND_CLICKS = {
   A: ['[data-testid="length-round"]', '[data-testid="length-down"]'],
   B: ['[data-testid="step-2"]', '[data-testid="length-down"]'],
   C: ['[data-testid="length-down"]'],
+  D: ['[data-testid="length-down"]'],
 }
 const BEFORE_EDIT = { B: ['[data-testid="step-3"]', '[data-testid="edit-kit"]'] }
 

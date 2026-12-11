@@ -13,7 +13,10 @@ interface CalcCtx {
   dispatch: Dispatch<Action>
   /** Результат по кожній стіні, в порядку `calc.walls`, за цінами розрахунку. */
   results: WallResult[]
+  /** Підсумок стін; застава — з ручною сумою, якщо її поставили. */
   total: Totals | null
+  /** Застава за розрахунком, без ручної суми. */
+  depositCalc: number | null
   catalog: Catalog
   setCatalog: (c: Catalog) => void
   /** Ціни розрахунку старіші за довідник: показати «Перерахувати». */
@@ -43,10 +46,12 @@ export function CalcProvider({ initial, children }: { initial: AppInit; children
   const [kpOpen, setKpOpen] = useState(initial.kpOpen)
 
   const results = useMemo(() => calc.walls.map((w) => computeWall(w.params, w.overrides, calc.prices)), [calc.walls, calc.prices])
-  const total = useMemo(() => {
+  const sum = useMemo(() => {
     const list = results.map((r) => r.totals).filter((t): t is Totals => t != null)
     return list.length ? sumTotals(list) : null
   }, [results])
+  const total = useMemo(() => (sum && calc.deposit != null ? { ...sum, deposit: calc.deposit } : sum), [sum, calc.deposit])
+  const depositCalc = sum?.deposit ?? null
 
   const save = useCallback(() => {
     if (!calc.walls.some((w) => w.params.height != null && w.params.length != null)) {
@@ -76,6 +81,7 @@ export function CalcProvider({ initial, children }: { initial: AppInit; children
       dispatch,
       results,
       total,
+      depositCalc,
       catalog,
       setCatalog,
       stalePrices: pricesDiffer(calc.prices, catalog),
@@ -88,7 +94,7 @@ export function CalcProvider({ initial, children }: { initial: AppInit; children
       kpOpen,
       setKpOpen,
     }),
-    [calc, results, total, catalog, saved, save, open, startNew, view, kpOpen],
+    [calc, results, total, depositCalc, catalog, saved, save, open, startNew, view, kpOpen],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
