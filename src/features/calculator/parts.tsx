@@ -417,13 +417,22 @@ export function KitTable({
     sumPrice += n * calc.prices.items[id].price
   }
   const custom = onAdd != null && mode === 'wall'
+  const inCard = onAdd != null
 
   return (
-    <table className={cn('w-full border-collapse', FULL_BLEED, '@max-[500px]:[&_:is(td,th):not(:first-child):not(:last-child)]:px-2')} data-testid="kit">
+    <table
+      className={cn(
+        'w-full border-collapse',
+        inCard
+          ? '[&_tr>*:first-child:not([colspan])]:pl-4 [&_tr>*:last-child:not([colspan])]:pr-4 @max-[540px]:[&_:is(td,th):not(:first-child):not(:last-child)]:px-1.5'
+          : FULL_BLEED,
+      )}
+      data-testid="kit"
+    >
       <thead>
         <tr>
           <th className={HEAD_CELL}>Елемент</th>
-          <th className={cn(HEAD_CELL, 'text-right', qty === 'stepper' ? 'w-[11rem]' : 'w-[8.5rem]')}>{qty === 'stepper' ? 'К-сть, шт.' : <span className="pr-[11px]">К-сть, шт.</span>}</th>
+          <th className={cn(HEAD_CELL, 'text-right', qty === 'stepper' ? 'w-[11rem]' : 'w-[8.5rem]', inCard && 'w-[6.5rem]')}>{qty === 'stepper' ? 'К-сть, шт.' : <span className="pr-[11px]">К-сть, шт.</span>}</th>
           <th className={cn(HEAD_CELL, 'text-right')}>Ціна</th>
           {!compact && <th className={cn(HEAD_CELL, 'text-right')}>Вага, шт.</th>}
           <th className={cn(HEAD_CELL, 'text-right')}>Вага</th>
@@ -529,7 +538,7 @@ export function KitTable({
           </tr>
         )}
         <tr className={cn(custom && '[&>td]:py-3.5')}>
-          <td className={cn(CELL, 'border-b-0 font-medium text-fg')}>Разом</td>
+          <td className={cn(CELL, 'border-b-0 font-medium text-fg')}>{inCard ? 'Разом, закупівля' : 'Разом'}</td>
           <td className={cn(CELL, 'border-b-0 text-right font-medium tabular-nums text-fg', qty === 'stepper' && 'pr-2.5')}>
             {qty === 'stepper' ? amount(sumQty) : <span className="pr-[11px]">{amount(sumQty)}</span>}
           </td>

@@ -80,11 +80,14 @@ export function VariantD() {
       >
         <StalePricesCallout className="mx-5 mt-3" />
         <Summary />
-        <div className="shrink-0 border-t border-border">
-          <KitHeader kitMode={kitMode} setKitMode={setKitMode} hint={kitActions || ' '} />
-        </div>
-        <div className={cn('min-h-0 flex-1 overflow-y-auto', catalogOpen && '[@media(max-height:850px)]:flex-none [@media(max-height:850px)]:overflow-visible')}>
-          <KitTable mode={many ? kitMode : 'wall'} compact onAdd={() => setCatalogOpen(true)} addOpen={catalogOpen} />
+        <div
+          className={cn('mx-5 mb-4 flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card @max-[540px]:mx-3', catalogOpen && '[@media(max-height:850px)]:shrink-0')}
+          data-testid="kit-card"
+        >
+          <KitHeader kitMode={kitMode} setKitMode={setKitMode} hint={kitActions || ' '} className="px-4 pt-3" />
+          <div className="min-h-0 overflow-y-auto">
+            <KitTable mode={many ? kitMode : 'wall'} compact onAdd={() => setCatalogOpen(true)} addOpen={catalogOpen} />
+          </div>
         </div>
       </section>
       <div className="relative flex min-h-0 min-w-0">
@@ -110,7 +113,7 @@ function Summary() {
   const { on, out, back } = calc.delivery
   const deliveryLabel = out.on === back.on ? 'Доставка й вивіз' : out.on ? 'Доставка' : 'Вивіз'
   return (
-    <div className="shrink-0 px-5 py-3.5" data-testid="totals">
+    <div className="mx-5 my-3.5 shrink-0 rounded-lg border border-border bg-card px-4 pb-3.5 pt-3 @max-[540px]:mx-3" data-testid="totals">
       <div className="grid grid-cols-[minmax(0,1fr)_10.5rem] gap-6 @max-[590px]:grid-cols-1 @max-[590px]:gap-3">
         <div className="min-w-0">
           <h2 className="mb-2 text-title font-semibold text-fg">Оренда за строком{many && <span className="font-normal text-muted-fg">, усі стіни</span>}</h2>
