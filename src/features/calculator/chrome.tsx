@@ -9,7 +9,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
 import { CELL, FULL_BLEED, HEAD_CELL } from '@/components/crm-table'
-import { ELEMENT_ORDER, type Catalog, type ElementId } from '@/domain/scaffold'
+import { ELEMENT_ORDER, rentForTerm, type Catalog, type ElementId } from '@/domain/scaffold'
 import { amount, m2, money, parseNum } from '@/lib/format'
 import { useLab } from '@/lab/lab-state'
 import type { SavedCalc } from '@/mock/saved'
@@ -69,9 +69,9 @@ export function StalePricesCallout({ className }: { className?: string }) {
   const next = useMemo(() => (stalePrices ? calcTotals(calc.walls, catalog) : null), [stalePrices, calc.walls, catalog])
   if (!stalePrices) return null
   return (
+    <div className={className}>
     <Callout
       variant="information"
-      className={className}
       data-testid="stale-prices"
       action={
         <Button
@@ -95,6 +95,7 @@ export function StalePricesCallout({ className }: { className?: string }) {
         </>
       )}
     </Callout>
+    </div>
   )
 }
 
@@ -345,12 +346,12 @@ export function CatalogPage({ onBack }: { onBack: () => void }) {
         <div className="flex flex-col gap-4 self-start pt-1">
           <div>
             <h3 className="mb-1 text-mono font-semibold uppercase tracking-wide text-muted-fg">Розрахунок грошей</h3>
-            {param('Окупність', 'paybackMonths', 'міс.')}
+            {param('Окупність, за добу', 'paybackMonths', 'міс.')}
             {param('Націнка продажу', 'saleMarkup', '×')}
             {param('Застава за 100 м²', 'depositPer100', 'грн')}
           </div>
           <p className="text-label text-muted-fg">
-            Ціни заводу-виробника. Нові ціни беруть нові розрахунки; збережені тримають ціни на дату збереження, поки менеджер не
+            Оренда за місяць, 2 і 3 місяці рахується з окупністю на 1, 2 і 3 місяці більшою. Ціни заводу-виробника. Нові ціни беруть нові розрахунки; збережені тримають ціни на дату збереження, поки менеджер не
             перерахує їх.
           </p>
         </div>
@@ -461,14 +462,14 @@ export function KpSheet() {
         <tbody>
           {rows.map(({ w, i, r }) => {
             // Ціна за добу — цілими гривнями, вартість = ціна × термін: числа в КП сходяться.
-            const day = Math.round((r.totals!.rentMonth / 30) * k)
+            const day = Math.round((rentForTerm(r.totals!.purchase, calc.prices.paybackMonths, calc.termDays) / calc.termDays) * k)
             const cost = day * calc.termDays
             rentSum += cost
             return (
               <tr key={w.id} data-testid="kp-row">
                 <td className={td}>
                   Оренда лісів рамних{many ? `, стіна ${i + 1}` : ''} — {r.height} × {r.length} м
-                  {w.params.kind === 'econom' ? ', економ' : ''}
+                  {w.params.kind === 'nojacks' ? ', без домкратів' : ''}
                 </td>
                 <td className={cn(td, 'text-right tabular-nums')}>{amount(r.totals!.area)}</td>
                 <td className={cn(td, 'text-right tabular-nums')}>{calc.termDays}</td>

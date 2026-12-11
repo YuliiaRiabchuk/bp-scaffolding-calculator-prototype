@@ -18,7 +18,6 @@ import { CELL, FULL_BLEED, HEAD_CELL } from '@/components/crm-table'
 import {
   ELEMENT_ORDER,
   rentFor,
-  type ElementId,
   type Pick,
   type Quantities,
   type RoundOptions,
@@ -98,7 +97,7 @@ export function NumberField({
 /* ─── Скидання правок (Б2) ─────────────────────────────────────────── */
 
 /**
- * Зміна розміру, округлення або стандарт/економ перераховує всю комплектацію.
+ * Зміна розміру, округлення або комплекту (з домкратами / без) перераховує всю комплектацію.
  * Якщо в стіні є ручні правки — спершу підтвердження.
  */
 export function useResetGuard() {
@@ -114,7 +113,7 @@ export function useResetGuard() {
         <DialogHeader>
           <DialogTitle>Перерахувати комплектацію?</DialogTitle>
           <DialogDescription>
-            Новий розмір або вид лісів перераховує склад стіни. Ручні правки ({pending?.count}) буде скинуто.
+            Новий розмір або комплект перераховує склад стіни. Ручні правки ({pending?.count}) буде скинуто.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -190,6 +189,31 @@ export function RoundingPick({
   )
 }
 
+/**
+ * Оренда за строк, як у таблиці: доба, місяць, 2 і 3 місяці. Що довший
+ * строк, то дешевша доба. Сума — за весь строк по всіх стінах.
+ */
+export function RentTerms({ className }: { className?: string }) {
+  const { total: t } = useCalc()
+  const cell = (label: string, value: number | undefined, testId: string) => (
+    <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+      <span className="text-label text-muted-fg">{label}</span>
+      <span className="text-body font-medium tabular-nums text-fg" data-testid={testId}>
+        {value != null ? money(value) : '—'}
+      </span>
+    </span>
+  )
+  return (
+    <div className={cn('flex flex-wrap items-baseline gap-x-6 gap-y-1', className)} data-testid="rent-terms">
+      <span className="text-label font-medium text-fg-2">Оренда за строк</span>
+      {cell('доба', t?.rentDay, 'rent-day')}
+      {cell('місяць', t?.rentMonth, 'rent-1')}
+      {cell('2 місяці', t?.rent2Months, 'rent-2')}
+      {cell('3 місяці', t?.rent3Months, 'rent-3')}
+    </div>
+  )
+}
+
 /* ─── Підсумки ─────────────────────────────────────────────────────── */
 
 export function TotalsTable() {
@@ -240,12 +264,6 @@ export function TotalsTable() {
 }
 
 /* ─── Комплектація ─────────────────────────────────────────────────── */
-
-/** Рядки, які показуємо: горизонталь іншого виду лісів ховаємо. */
-function visibleRows(kind: 'standard' | 'econom' | 'mixed'): ElementId[] {
-  if (kind === 'mixed') return ELEMENT_ORDER
-  return ELEMENT_ORDER.filter((id) => (kind === 'econom' ? id !== 'horizontal' : id !== 'horizontal-econom'))
-}
 
 function QtyInput({
   value,
@@ -343,19 +361,15 @@ export function KitTable({ mode, qty = 'input', compact }: { mode: 'wall' | 'all
 
   let quantities: Quantities | null
   let base: Quantities | null
-  let kind: 'standard' | 'econom' | 'mixed'
   if (mode === 'all') {
     const list = results.map((x) => x.quantities).filter((q): q is Quantities => q != null)
     quantities = list.length
       ? (Object.fromEntries(ELEMENT_ORDER.map((id) => [id, list.reduce((s, q) => s + q[id], 0)])) as Quantities)
       : null
     base = quantities
-    const kinds = new Set(calc.walls.map((w) => w.params.kind))
-    kind = kinds.size > 1 ? 'mixed' : (calc.walls[0].params.kind)
   } else {
     quantities = r.quantities
     base = r.base
-    kind = wall.params.kind
   }
 
   if (!quantities || !base) {
@@ -373,7 +387,7 @@ export function KitTable({ mode, qty = 'input', compact }: { mode: 'wall' | 'all
   let sumQty = 0
   let sumWeight = 0
   let sumPrice = 0
-  const rows = visibleRows(kind)
+  const rows = ELEMENT_ORDER
   for (const id of rows) {
     sumQty += quantities[id]
     sumWeight += quantities[id] * calc.prices.items[id].weight

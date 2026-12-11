@@ -95,17 +95,17 @@ const BEFORE_EDIT = { B: ['[data-testid="step-3"]', '[data-testid="edit-kit"]'] 
 const RENT = (s) => async () => (await text('[data-testid="rent-month"]')) === s
 
 const SCENES = [
-  ['1', 'control', async () => (await RENT('31 305 грн')()) && (await text('[data-testid="deposit"]')) === '17 100 грн'],
+  ['1', 'control', async () => (await RENT('17 580 грн')()) && (await text('[data-testid="deposit"]')) === '17 100 грн'],
   [
     '2',
     'rounding',
     async (v) => {
-      if (!(await RENT('21 739 грн')())) return false
+      if (!(await RENT('12 184 грн')())) return false
       for (const s of ROUND_CLICKS[v]) await click(s)
-      return RENT('20 135 грн')()
+      return RENT('11 286 грн')()
     },
   ],
-  ['3', 'econom', RENT('27 972 грн')],
+  ['3', 'nojacks', RENT('16 731 грн')],
   [
     '4',
     'manual',
@@ -113,10 +113,10 @@ const SCENES = [
       for (const s of BEFORE_EDIT[v] ?? []) await click(s)
       await setQty('jack', 0)
       await setQty('diagonal', 68)
-      // 250 440 − 40 × 260 + 20 × 450 = 249 040 → / 8 = 31 130
-      if (!(await RENT('31 130 грн')())) return false
+      // (158 219 − 40 × 191 + 20 × 241) / 9 = 17 267
+      if (!(await RENT('17 267 грн')())) return false
       await click('[data-element="jack"] button[aria-label^="Повернути"]')
-      return RENT('32 430 грн')()
+      return RENT('18 115 грн')()
     },
   ],
   [
@@ -146,7 +146,7 @@ const SCENES = [
       await click('[data-testid="saved-row"]')
       if (!(await exists('[data-testid="stale-prices"]'))) return false
       await click('[data-testid="reprice"]')
-      return RENT('31 305 грн')()
+      return RENT('17 580 грн')()
     },
   ],
   [
@@ -181,7 +181,7 @@ const SCENES = [
     },
     'director',
   ],
-  ['10', 'edge-big', async () => (await RENT('159 903 грн')()) && !(await hscroll())],
+  ['10', 'edge-big', async () => (await RENT('91 997 грн')()) && !(await hscroll())],
 ]
 
 /* ─── Прогін ───────────────────────────────────────────────────────── */
@@ -227,7 +227,7 @@ for (const v of VARIANTS) {
   await page.keyboard.type('2')
   keys += 2
   await sleep(150)
-  row.m.toRent = (await RENT('31 305 грн')()) ? `${clicks} + ${keys}` : '—'
+  row.m.toRent = (await RENT('17 580 грн')()) ? `${clicks} + ${keys}` : '—'
 
   // Вимір 2: кліки до перемикання округлення.
   row.m.round = ROUND_CLICKS[v].length

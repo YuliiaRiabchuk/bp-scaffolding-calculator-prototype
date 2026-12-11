@@ -36,7 +36,7 @@ const ONLY = argOf('--variants', '0,A,B,C').split(',')
 const PER_VARIANT = (v) => [
   [`${v}-1-control`, v, 'control'],
   [`${v}-2-rounding`, v, 'rounding'],
-  [`${v}-3-econom`, v, 'econom'],
+  [`${v}-3-nojacks`, v, 'nojacks'],
   [
     `${v}-4-manual`,
     v,
