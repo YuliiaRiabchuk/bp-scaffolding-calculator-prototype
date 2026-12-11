@@ -31,13 +31,13 @@ const p = (x: Partial<WallParams>): WallParams => ({
   ...x,
 })
 
-/** Ціни до листопадового прайсу заводу: горизонталь 170, рама прохідна 1 050. */
+/** Ціни до листопадового прайсу заводу: горизонталь 108, рама прохідна 705. */
 const OCTOBER: Catalog = {
   ...CATALOG,
   items: {
     ...CATALOG.items,
-    horizontal: { ...CATALOG.items.horizontal, price: 170 },
-    'frame-pass': { ...CATALOG.items['frame-pass'], price: 1050 },
+    horizontal: { ...CATALOG.items.horizontal, price: 108 },
+    'frame-pass': { ...CATALOG.items['frame-pass'], price: 705 },
   },
 }
 

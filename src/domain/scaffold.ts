@@ -1,5 +1,6 @@
 /**
- * Розрахунок рамних лісів за BRIEF.md §3 і відповідями docs/questions.md.
+ * Розрахунок рамних лісів за таблицею «Расчет Лесов Киев», аркуш «Рамные леса»
+ * (канон з 11.12.2026, docs/table-2026-12-11.md), і відповідями docs/questions.md.
  * Чисті функції, без React і без імпортів: файл запускається тестами через
  * `node --test` напряму (Node 24 знімає типи сам).
  *
@@ -11,7 +12,6 @@ export type ElementId =
   | 'frame-pass'
   | 'diagonal'
   | 'horizontal'
-  | 'horizontal-econom'
   | 'deck'
   | 'deck-support'
   | 'jack'
@@ -22,7 +22,6 @@ export const ELEMENT_ORDER: ElementId[] = [
   'frame-pass',
   'diagonal',
   'horizontal',
-  'horizontal-econom',
   'deck',
   'deck-support',
   'jack',
@@ -40,7 +39,7 @@ export interface CatalogItem {
 
 export interface Catalog {
   items: Record<ElementId, CatalogItem>
-  /** Окупність рамних лісів, місяців. */
+  /** Окупність рамних лісів, місяців: за нею рахується доба. Місяць, 2 і 3 місяці додають 1, 2 і 3. */
   paybackMonths: number
   /** Націнка продажу, множник. */
   saleMarkup: number
@@ -48,11 +47,13 @@ export interface Catalog {
   depositPer100: number
 }
 
-export type Kind = 'standard' | 'econom'
+export type Kind = 'standard' | 'nojacks'
 export type Pick = 'down' | 'up'
 
 export const SECTION_H = 2
 export const SECTION_L = 3
+/** Місяць у ставці за м² — 30,5 доби, як у таблиці. */
+export const DAYS_IN_MONTH = 30.5
 
 /* ─── Округлення до секції ─────────────────────────────────────────── */
 
@@ -106,18 +107,16 @@ export function zeroQuantities(): Quantities {
 export function kitQuantities(k: KitInput): Quantities {
   const up = k.height / SECTION_H
   const wide = k.length / SECTION_L
-  const econom = k.kind === 'econom'
   const q = zeroQuantities()
   q['frame-end'] = up * 2
   q['frame-pass'] = up * (wide - 1)
   q.diagonal = Math.ceil(up * wide * 0.5)
-  if (econom) q['horizontal-econom'] = Math.floor(up * wide * 1.2)
-  else q.horizontal = Math.floor(up * wide * 1.5)
+  q.horizontal = Math.floor(up * wide * 1.5)
   q.deck = k.levels * k.length
   q['deck-support'] = ((k.levels + k.levelsNoBoards) * k.length) / SECTION_L * 2
-  q.jack = econom ? 0 : (wide + 1) * 2
+  q.jack = k.kind === 'nojacks' ? 0 : (wide + 1) * 2
   q.anchor =
-    !econom && k.anchors && k.height >= 10 ? Math.floor(((k.height - 8) / 2) * Math.floor(wide / 2)) : 0
+    k.anchors && k.height >= 10 ? Math.floor(((k.height - 8) / 2) * Math.floor(wide / 2)) : 0
   return q
 }
 
@@ -145,8 +144,9 @@ export function levelsError(height: number, levels: number): string | null {
   return null
 }
 
-export function passportWarning(height: number, anchors: boolean, kind: Kind): boolean {
-  return height > 10 && (!anchors || kind === 'econom')
+/** Таблиця перевіряє фактичну висоту, не округлену. */
+export function passportWarning(actualHeight: number, anchors: boolean): boolean {
+  return actualHeight > 10 && !anchors
 }
 
 /* ─── Гроші й вага ─────────────────────────────────────────────────── */
@@ -155,11 +155,25 @@ export interface Totals {
   area: number
   weight: number
   purchase: number
+  /** Оренда за строк: доба, місяць, 2 і 3 місяці (сума за весь строк). */
+  rentDay: number
   rentMonth: number
-  /** грн за м² за добу. */
+  rent2Months: number
+  rent3Months: number
+  /** грн за м² за добу при оренді на місяць (місяць = 30,5 доби). */
   ratePerM2Day: number
   deposit: number
   sale: number
+}
+
+/**
+ * Оренда за довільний термін КП (пропозиція): до 30 діб — за добовою ціною,
+ * від 30, 60 і 90 діб — за ціною місяця, 2 і 3 місяців. На 30, 60 і 90 діб
+ * дає рівно суми таблиці.
+ */
+export function rentForTerm(purchase: number, paybackMonths: number, days: number): number {
+  const months = Math.min(3, Math.floor(days / 30))
+  return (purchase / (paybackMonths + months) / 30) * days
 }
 
 export function totals(q: Quantities, height: number, length: number, c: Catalog): Totals {
@@ -170,29 +184,36 @@ export function totals(q: Quantities, height: number, length: number, c: Catalog
     weight += q[id] * c.items[id].weight
     purchase += q[id] * c.items[id].price
   }
-  const rentMonth = purchase / c.paybackMonths
+  const rent = (days: number) => rentForTerm(purchase, c.paybackMonths, days)
+  const rentMonth = rent(30)
   return {
     area,
     weight,
     purchase,
+    rentDay: rent(1),
     rentMonth,
-    ratePerM2Day: area > 0 ? rentMonth / area / 30 : 0,
+    rent2Months: rent(60),
+    rent3Months: rent(90),
+    ratePerM2Day: area > 0 ? rentMonth / area / DAYS_IN_MONTH : 0,
     deposit: (area / 100) * c.depositPer100,
     sale: purchase * c.saleMarkup,
   }
 }
 
 export function sumTotals(list: Totals[]): Totals {
-  const t: Totals = { area: 0, weight: 0, purchase: 0, rentMonth: 0, ratePerM2Day: 0, deposit: 0, sale: 0 }
+  const t: Totals = { area: 0, weight: 0, purchase: 0, rentDay: 0, rentMonth: 0, rent2Months: 0, rent3Months: 0, ratePerM2Day: 0, deposit: 0, sale: 0 }
   for (const x of list) {
     t.area += x.area
     t.weight += x.weight
     t.purchase += x.purchase
+    t.rentDay += x.rentDay
     t.rentMonth += x.rentMonth
+    t.rent2Months += x.rent2Months
+    t.rent3Months += x.rent3Months
     t.deposit += x.deposit
     t.sale += x.sale
   }
-  t.ratePerM2Day = t.area > 0 ? t.rentMonth / t.area / 30 : 0
+  t.ratePerM2Day = t.area > 0 ? t.rentMonth / t.area / DAYS_IN_MONTH : 0
   return t
 }
 
@@ -229,7 +250,7 @@ export function computeWall(p: WallParams, overrides: Overrides, c: Catalog): Wa
   const height = heightOpts ? pickSize(heightOpts, p.heightPick) : null
   const length = lengthOpts ? pickSize(lengthOpts, p.lengthPick) : null
   const err = height != null ? levelsError(height, p.levels) : null
-  const warn = height != null ? passportWarning(height, p.anchors, p.kind) : false
+  const warn = p.height != null ? passportWarning(p.height, p.anchors) : false
   if (height == null || length == null || err) {
     return { heightOpts, lengthOpts, height, length, levelsError: err, passportWarning: warn, base: null, quantities: null, totals: null }
   }

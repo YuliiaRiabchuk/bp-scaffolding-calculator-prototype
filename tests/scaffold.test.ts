@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeWall, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, type WallParams } from '../src/domain/scaffold.ts'
+import { computeWall, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, rentForTerm, type WallParams } from '../src/domain/scaffold.ts'
 import { CATALOG } from '../src/mock/catalog.ts'
 
 const close = (a: number, b: number, eps = 0.005) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`)
@@ -17,14 +17,13 @@ const wall = (p: Partial<WallParams>): WallParams => ({
   ...p,
 })
 
-test('сцена 1: контрольний приклад 10 × 57, 2 рівні, стандарт, кріплення', () => {
+test('сцена 1: контрольний приклад 10 × 57, 2 рівні, з домкратами, кріплення', () => {
   const r = computeWall(wall({}), {}, CATALOG)
   assert.deepEqual(r.quantities, {
     'frame-end': 10,
     'frame-pass': 90,
     diagonal: 48,
     horizontal: 142,
-    'horizontal-econom': 0,
     deck: 114,
     'deck-support': 76,
     jack: 40,
@@ -32,12 +31,15 @@ test('сцена 1: контрольний приклад 10 × 57, 2 рівні
   })
   const t = r.totals!
   assert.equal(t.area, 570)
-  close(t.purchase, 250440)
-  close(t.rentMonth, 31305)
-  close(t.ratePerM2Day, 1.8307, 0.0001)
+  close(t.purchase, 158219)
+  close(t.rentDay, 659.25)
+  close(t.rentMonth, 17579.89)
+  close(t.rent2Months, 31643.8)
+  close(t.rent3Months, 43150.64)
+  close(t.ratePerM2Day, 1.0112, 0.0001)
   close(t.deposit, 17100)
-  close(t.sale, 295519.2)
-  close(t.weight, 4299.18)
+  close(t.sale, 189862.8)
+  close(t.weight, 4430.94)
 })
 
 test('сцена 2: стіна 9 × 38 — 8/10 за замовчуванням 10, 36/39 за замовчуванням 39', () => {
@@ -63,23 +65,41 @@ test('округлення: кратний розмір — один варіа�
   assert.equal(small.up, 2)
 })
 
-test('сцена 3: економ — без домкратів і кріплень, економ-горизонталь × 1,2 по 91 грн', () => {
-  const r = computeWall(wall({ kind: 'econom' }), {}, CATALOG)
-  const q = r.quantities!
-  assert.equal(q.horizontal, 0)
-  assert.equal(q['horizontal-econom'], 114)
-  assert.equal(q.jack, 0)
-  assert.equal(q.anchor, 0)
-  close(r.totals!.purchase, 223774)
-  close(r.totals!.rentMonth, 27971.75)
-  close(r.totals!.sale, 264053.32)
-  close(r.totals!.weight, 4141.92)
+test('сцена 3: без домкратів — зникають тільки домкрати', () => {
+  const full = computeWall(wall({}), {}, CATALOG)
+  const r = computeWall(wall({ kind: 'nojacks' }), {}, CATALOG)
+  assert.deepEqual(r.quantities, { ...full.quantities, jack: 0 })
+  close(r.totals!.purchase, 150579)
+  close(r.totals!.rentMonth, 16731)
+  close(r.totals!.weight, 4345.34)
+})
+
+test('таблиця за посиланням, як заповнена 11.12.2026: 8 × 12, настил на 3 рівнях', () => {
+  const t = computeWall(wall({ height: 8, length: 12, levels: 3 }), {}, CATALOG).totals!
+  // Клітинки D13, C11, D11, E11, F11, D12, D9, F4, D18.
+  close(t.purchase, 36598)
+  close(t.rentDay, 152.49)
+  close(t.rentMonth, 4066.44)
+  close(t.rent2Months, 7319.6)
+  close(t.rent3Months, 9981.27)
+  close(t.ratePerM2Day, 1.3888, 0.0001)
+  close(t.sale, 43917.6)
+  close(t.deposit, 2880)
+  close(computeWall(wall({ height: 8, length: 12, levels: 3, kind: 'nojacks' }), {}, CATALOG).totals!.purchase, 34688)
+})
+
+test('оренда за термін КП: 30, 60, 90 діб дають суми таблиці, коротший термін — за добовою ціною', () => {
+  close(rentForTerm(36598, 8, 14), (36598 / 8 / 30) * 14)
+  close(rentForTerm(36598, 8, 30), 4066.44)
+  close(rentForTerm(36598, 8, 60), 7319.6)
+  close(rentForTerm(36598, 8, 90), 9981.27)
+  close(rentForTerm(36598, 8, 120), (36598 / 11 / 30) * 120)
 })
 
 test('сцена 4: ручна правка — 0 домкратів, +20 діагоналей', () => {
   const r = computeWall(wall({}), { jack: 0, diagonal: 68 }, CATALOG)
-  close(r.totals!.purchase, 250440 - 40 * 260 + 20 * 450)
-  close(r.totals!.weight, 4299.18 - 40 * 2.14 + 20 * 4.8)
+  close(r.totals!.purchase, 158219 - 40 * 191 + 20 * 241)
+  close(r.totals!.weight, 4430.94 - 40 * 2.14 + 20 * 5.75)
 })
 
 test('сцена 5: 8 × 12 — один рівень 8 опор і 12 настилів, два — 16 і 24', () => {
@@ -94,7 +114,7 @@ test('сцена 6: 4 рівні на 6 м — помилка; 12 м без кр
   assert.ok(levelsError(6, 4))
   assert.equal(levelsError(6, 3), null)
   assert.equal(computeWall(wall({ height: 6, levels: 4 }), {}, CATALOG).quantities, null)
-  assert.equal(passportWarning(12, false, 'standard'), true)
-  assert.equal(passportWarning(12, true, 'standard'), false)
-  assert.equal(passportWarning(10, false, 'standard'), false)
+  assert.equal(passportWarning(12, false), true)
+  assert.equal(passportWarning(12, true), false)
+  assert.equal(passportWarning(10, false), false)
 })

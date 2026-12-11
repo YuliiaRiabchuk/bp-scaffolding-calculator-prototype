@@ -157,8 +157,8 @@ export function buildScene(id: SceneId): AppInit {
       return base(control())
     case 'rounding':
       return base(newCalc(CATALOG, [newWall({ height: 9, length: 38, levels: 2 })], 'cp-2', 'приватний будинок'))
-    case 'econom':
-      return base(newCalc(CATALOG, [newWall({ height: 10, length: 57, levels: 2, kind: 'econom' })], 'cp-1', 'фасад корпусу 2'))
+    case 'nojacks':
+      return base(newCalc(CATALOG, [newWall({ height: 10, length: 57, levels: 2, kind: 'nojacks' })], 'cp-1', 'фасад корпусу 2'))
     case 'levels':
       return base(newCalc(CATALOG, [newWall({ height: 8, length: 12, levels: 1, anchors: false })], 'cp-4'))
     case 'errors':
@@ -215,7 +215,7 @@ export type Action =
   | { type: 'remove-wall'; id: string }
   /**
    * Зміна параметрів стіни. `reset` скидає правки за правилом Б2:
-   * `all` — розмір, округлення, стандарт/економ; `levels` — настил і опори;
+   * `all` — розмір, округлення, з домкратами / без; `levels` — настил і опори;
    * `anchors` — кріплення.
    */
   | { type: 'params'; id: string; patch: Partial<WallParams>; reset: 'all' | 'levels' | 'anchors' | 'none' }

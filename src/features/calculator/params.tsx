@@ -132,7 +132,7 @@ export function ParamsForm({
   const p = wall.params
   const hasOv = Object.keys(wall.overrides).length > 0
   const otherRent =
-    computeWall({ ...p, kind: p.kind === 'econom' ? 'standard' : 'econom' }, {}, calc.prices).totals?.rentMonth ?? null
+    computeWall({ ...p, kind: p.kind === 'nojacks' ? 'standard' : 'nojacks' }, {}, calc.prices).totals?.rentMonth ?? null
   const row = layout === 'row'
 
   const roundingFor = (dim: 'height' | 'length') => {
@@ -196,32 +196,29 @@ export function ParamsForm({
   const anchors = (
     <label className={cn('flex items-center gap-2 text-body text-fg', row && 'h-8 self-start mt-[22px]')}>
       <Checkbox
-        checked={p.anchors && p.kind !== 'econom'}
-        disabled={p.kind === 'econom'}
+        checked={p.anchors}
         onCheckedChange={(v) => dispatch({ type: 'params', id: wall.id, patch: { anchors: v === true }, reset: 'anchors' })}
       />
       Кріплення до стіни
-      {p.kind === 'econom' && !row && <span className="text-label text-muted-fg">в економ не входить</span>}
     </label>
   )
   const kind = (
     <div className={cn('flex flex-col gap-1', row && 'w-56')}>
-      <span className="text-label font-medium text-fg-2">Вид лісів</span>
+      <span className="text-label font-medium text-fg-2">Комплект</span>
       <SegmentedControl<Kind>
         fullWidth
-        ariaLabel="Вид лісів"
+        ariaLabel="Комплект"
         value={p.kind}
         onChange={(k) => guard(wall, { type: 'params', id: wall.id, patch: { kind: k }, reset: 'all' })}
         options={[
-          { value: 'standard', label: 'Стандарт' },
-          { value: 'econom', label: 'Економ' },
+          { value: 'standard', label: 'З домкратами' },
+          { value: 'nojacks', label: 'Без домкратів' },
         ]}
       />
       <span className="text-label text-muted-fg">
-        {!row && (p.kind === 'econom' ? 'Без домкратів і кріплень, економ-горизонталь. ' : 'З домкратами, кріплення за вибором. ')}
         {otherRent != null && (
           <>
-            {p.kind === 'econom' ? 'Стандарт' : 'Економ'}: <span className="tabular-nums text-fg-2">{money(otherRent)}</span> / міс.
+            {p.kind === 'nojacks' ? 'З домкратами' : 'Без домкратів'}: <span className="tabular-nums text-fg-2">{money(otherRent)}</span> / міс.
           </>
         )}
       </span>

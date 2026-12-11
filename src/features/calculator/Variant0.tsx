@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useCalc } from '@/state/calc-context'
-import { KitTable, TotalsTable } from './parts'
+import { KitTable, RentTerms, TotalsTable } from './parts'
 import { ParamsForm, WallTabs } from './params'
 import { StalePricesCallout } from './chrome'
 import { ClientCard } from './client'
@@ -60,6 +60,7 @@ function ResultColumn() {
       <StalePricesCallout className="mx-5 mt-3" />
       <div className="shrink-0">
         <TotalsTable />
+        <RentTerms className="px-5 pt-3" />
       </div>
       <KitHeader kitMode={kitMode} setKitMode={setKitMode} />
       <div className="min-h-0 flex-1 overflow-y-auto">

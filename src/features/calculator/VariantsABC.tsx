@@ -8,7 +8,7 @@ import { kg, m2, money, rate } from '@/lib/format'
 import { useLab } from '@/lab/lab-state'
 import type { Wall } from '@/state/calc'
 import { useCalc } from '@/state/calc-context'
-import { KitTable, useResetGuard } from './parts'
+import { KitTable, RentTerms, useResetGuard } from './parts'
 import { ParamsForm, WallTabs } from './params'
 import { KpControls, KpSheet, SavedList, StalePricesCallout } from './chrome'
 import { KitHeader } from './Variant0'
@@ -37,6 +37,10 @@ export function TotalsRail({ children }: { children?: ReactNode }) {
       </h3>
       {line('Оренда / міс.', t ? money(t.rentMonth) : '—', 'rent-month', true)}
       {line('Застава', t ? money(t.deposit) : '—', 'deposit', true)}
+      <div className="my-2 h-px bg-border" />
+      {line('Оренда за добу', t ? money(t.rentDay) : '—', 'rent-day')}
+      {line('За 2 місяці', t ? money(t.rent2Months) : '—', 'rent-2')}
+      {line('За 3 місяці', t ? money(t.rent3Months) : '—', 'rent-3')}
       <div className="my-2 h-px bg-border" />
       {line('Площа', t ? m2(t.area) : '—')}
       {line('За м² / добу', t ? rate(t.ratePerM2Day) : '—')}
@@ -86,6 +90,7 @@ export function VariantA() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <KitTable mode={many ? kitMode : 'wall'} qty="stepper" />
       </div>
+      <RentTerms className="shrink-0 border-t border-border px-5 py-2" />
       <TotalsBar total={total} many={many} onKp={() => setKpOpen(true)} />
     </div>
   )
@@ -200,7 +205,7 @@ export function VariantB() {
       <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto border-l border-border p-4" aria-label="Підсумки">
         <ClientCard className="border-b border-border pb-4" />
         <TotalsRail />
-        <div className="mt-auto flex flex-col gap-2">
+        <div className="sticky -bottom-4 -mx-4 -mb-4 mt-auto flex flex-col gap-2 border-t border-border bg-card p-4">
           {step !== '1' && (
             <Button variant="ghost" onClick={() => setStep(String(Number(step) - 1) as Step)}>
               <ArrowLeft />
@@ -325,7 +330,7 @@ export function VariantC() {
         <ClientCard className="border-b border-border pb-4" />
         <RoundingCard />
         <TotalsRail />
-        <div className="mt-auto flex flex-col gap-2">
+        <div className="sticky -bottom-4 -mx-4 -mb-4 mt-auto flex flex-col gap-2 border-t border-border bg-card p-4">
           <Button variant="secondary" onClick={save} data-testid="save">
             <Save />
             {calc.savedId ? 'Оновити' : 'Зберегти'}
