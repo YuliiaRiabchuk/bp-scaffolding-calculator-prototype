@@ -60,8 +60,17 @@ const setQty = async (el, value) => {
   await page.keyboard.type(String(value))
   await sleep(120)
 }
+/** Варіант D: розгорнути «Усі суми» й рахувати без ПДВ, як у решті варіантів. */
+const prepD = async () => {
+  if (await exists('[data-testid="sum-more"][aria-expanded="false"]')) await click('[data-testid="sum-more"]')
+  if (await exists('[data-testid="calc-novat"][aria-pressed="false"], [data-testid="calc-novat"][aria-checked="false"]')) await click('[data-testid="calc-novat"]')
+}
 /** Обидва числа видно у вікні без прокрутки сторінки. */
-const visible = () =>
+const visible = async () => {
+  await prepD()
+  return visibleNow()
+}
+const visibleNow = () =>
   page.evaluate((h) => {
     const ok = (sel) => {
       const el = document.querySelector(sel)
@@ -93,7 +102,10 @@ const BEFORE_EDIT = { B: ['[data-testid="step-3"]', '[data-testid="edit-kit"]'] 
 
 /* ─── Сцени ────────────────────────────────────────────────────────── */
 
-const RENT = (s) => async () => (await text('[data-testid="rent-month"]')) === s
+const RENT = (s) => async () => {
+  await prepD()
+  return (await text('[data-testid="rent-month"]')) === s
+}
 
 const SCENES = [
   ['1', 'control', async () => (await RENT('17 580 грн')()) && (await text('[data-testid="deposit"]')) === '17 100 грн'],
