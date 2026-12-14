@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useCalc } from '@/state/calc-context'
 import { KitTable, RentTerms, TotalsTable } from './parts'
@@ -25,13 +26,13 @@ export function Variant0() {
   )
 }
 
-export function KitHeader({ kitMode, setKitMode, hint }: { kitMode: 'wall' | 'all'; setKitMode: (m: 'wall' | 'all') => void; hint?: string }) {
+export function KitHeader({ kitMode, setKitMode, hint, className, titleClassName }: { kitMode: 'wall' | 'all'; setKitMode: (m: 'wall' | 'all') => void; hint?: ReactNode; className?: string; titleClassName?: string }) {
   const { calc } = useCalc()
   const many = calc.walls.length > 1
   const n = calc.walls.findIndex((w) => w.id === calc.activeWallId) + 1
   return (
-    <div className="flex shrink-0 items-center gap-3 px-5 pb-2 pt-5">
-      <h2 className="text-title font-semibold text-fg">Комплектація</h2>
+    <div className={cn('flex shrink-0 items-center gap-3 px-5 pb-2 pt-5', className)}>
+      <h2 className={cn('text-title font-semibold text-fg', titleClassName)}>Комплектація</h2>
       {many && (
         <SegmentedControl<'wall' | 'all'>
           size="sm"

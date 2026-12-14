@@ -9,11 +9,11 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
 import { CELL, FULL_BLEED, HEAD_CELL } from '@/components/crm-table'
-import { ELEMENT_ORDER, rentForTerm, type Catalog, type ElementId } from '@/domain/scaffold'
+import { isExtra, KIT_ORDER, rentForTerm, type Catalog, type KitId } from '@/domain/scaffold'
 import { amount, m2, money, parseNum } from '@/lib/format'
 import { useLab } from '@/lab/lab-state'
 import type { SavedCalc } from '@/mock/saved'
-import { TODAY } from '@/state/calc'
+import { legCost, TODAY } from '@/state/calc'
 import { calcTotals, useCalc } from '@/state/calc-context'
 import { NumberField } from './parts'
 
@@ -28,12 +28,12 @@ export function HeaderActions({ kp = true, saved = true, saveBtn = true }: { kp?
       {saved && (
         <Button variant="ghost" onClick={() => setView('saved')} data-testid="open-saved">
           <List />
-          Збережені
+          Реєстр КП
         </Button>
       )}
       <Button variant="ghost" onClick={() => setView('catalog')} data-testid="open-catalog">
         <BookOpen />
-        Довідник
+        Довідник цін
       </Button>
       {saveBtn && (
         <Button variant="secondary" onClick={save} data-testid="save">
@@ -144,7 +144,7 @@ export function SavedRegistry({ onBack }: { onBack?: () => void }) {
             До розрахунку
           </Button>
         )}
-        <h2 className="text-title font-semibold text-fg">Збережені розрахунки</h2>
+        <h2 className="text-title font-semibold text-fg">Реєстр КП</h2>
         <span className="text-mono tabular-nums text-muted-fg">{total}</span>
         <SearchField value={q} onChange={setQ} className="ml-4 w-80" />
         <Button className="ml-auto" onClick={startNew} data-testid="new-calc">
@@ -195,7 +195,7 @@ export function SavedRegistry({ onBack }: { onBack?: () => void }) {
                     <td className={cn(CELL, 'tabular-nums')}>{wallsLabel(s)}</td>
                     <td className={cn(CELL, 'text-right tabular-nums')}>{t ? m2(t.area) : '—'}</td>
                     <td className={cn(CELL, 'text-right font-semibold tabular-nums text-fg')}>{t ? money(t.rentMonth) : '—'}</td>
-                    <td className={cn(CELL, 'text-right tabular-nums')}>{t ? money(t.deposit) : '—'}</td>
+                    <td className={cn(CELL, 'text-right tabular-nums')}>{t ? money(s.deposit ?? t.deposit) : '—'}</td>
                     <td className={cn(CELL, 'whitespace-nowrap')}>{s.manager}</td>
                     <td className={cn(CELL, 'whitespace-nowrap tabular-nums')}>{dateUa(s.savedAt)}</td>
                   </tr>
@@ -214,10 +214,10 @@ export function SavedList() {
   const { open, startNew, calc } = useCalc()
   const { q, setQ, list, total } = useSavedSearch()
   return (
-    <aside className="flex min-h-0 flex-col border-r border-border" aria-label="Збережені розрахунки">
+    <aside className="flex min-h-0 flex-col border-r border-border" aria-label="Реєстр КП">
       <div className="flex shrink-0 flex-col gap-2 border-b border-border px-3 py-3">
         <div className="flex items-center gap-2">
-          <h2 className="text-body font-semibold text-fg">Збережені</h2>
+          <h2 className="text-body font-semibold text-fg">Реєстр КП</h2>
           <span className="text-mono tabular-nums text-muted-fg">{total}</span>
           <Button size="small" variant="secondary" className="ml-auto" onClick={startNew} data-testid="new-calc">
             <Plus />
@@ -290,7 +290,7 @@ export function CatalogPage({ onBack }: { onBack: () => void }) {
   const { catalog, setCatalog } = useCalc()
   const { role } = useLab()
   const director = role === 'director'
-  const setItem = (id: ElementId, patch: Partial<Catalog['items'][ElementId]>) =>
+  const setItem = (id: KitId, patch: Partial<Catalog['items'][KitId]>) =>
     setCatalog({ ...catalog, items: { ...catalog.items, [id]: { ...catalog.items[id], ...patch } } })
   const param = (label: string, key: 'paybackMonths' | 'saleMarkup' | 'depositPer100', unit: string): ReactNode => (
     <div className="flex items-center gap-3 border-b border-border py-2">
@@ -310,7 +310,7 @@ export function CatalogPage({ onBack }: { onBack: () => void }) {
           <ArrowLeft />
           До розрахунку
         </Button>
-        <h2 className="text-title font-semibold text-fg">Довідник елементів рамних лісів</h2>
+        <h2 className="text-title font-semibold text-fg">Довідник цін</h2>
         {director ? <Badge variant="accent">редагує директор</Badge> : <Badge>лише читання</Badge>}
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_20rem] gap-8 overflow-y-auto px-5 pb-6">
@@ -323,11 +323,18 @@ export function CatalogPage({ onBack }: { onBack: () => void }) {
             </tr>
           </thead>
           <tbody>
-            {ELEMENT_ORDER.map((id) => {
+            {KIT_ORDER.map((id) => {
               const it = catalog.items[id]
               return (
                 <tr key={id} data-catalog={id}>
-                  <td className={cn(CELL, 'text-fg')}>{it.name}</td>
+                  <td className={cn(CELL, 'text-fg')}>
+                    {it.name}
+                    {isExtra(id) && (
+                      <Badge variant="outline" className="ml-2">
+                        приклад
+                      </Badge>
+                    )}
+                  </td>
                   <td className={cn(CELL, 'py-1 text-right tabular-nums')}>
                     {director ? <PriceInput label={`Ціна: ${it.name}`} value={it.price} onCommit={(v) => setItem(id, { price: v })} /> : amount(it.price)}
                   </td>
@@ -396,7 +403,8 @@ export function KpControls({ className }: { className?: string }) {
 
 /**
  * Друкована форма КП за зразком «опалубка пропозиція» (questions.md, А2):
- * рядок на стіну, доставка й вивіз порожні, завдаток на стіну окремо. Лист
+ * рядок на стіну, доставка й вивіз з розрахунку (без доставки порожні),
+ * завдаток на стіну окремо, а поставлений вручну — одним рядком. Лист
  * A4 794 px, як прев'ю шаблонів CRM (`documents/template/canvas`).
  */
 export function KpSheet() {
@@ -478,16 +486,26 @@ export function KpSheet() {
               </tr>
             )
           })}
-          <tr>
-            <td className={td}>Доставка</td>
-            <td className={td} colSpan={3} />
-            <td className={td} />
-          </tr>
-          <tr>
-            <td className={td}>Вивіз</td>
-            <td className={td} colSpan={3} />
-            <td className={td} />
-          </tr>
+          {(
+            [
+              ['Доставка', calc.delivery.out],
+              ['Вивіз', calc.delivery.back],
+            ] as const
+          ).map(([name, leg]) => {
+            const cost = calc.delivery.on ? legCost(leg) : 0
+            return (
+              <tr key={name} data-testid="kp-delivery">
+                <td className={td}>
+                  {name}
+                  {cost > 0 && calc.delivery.address && <div className="text-[10px] text-[#57534e]">{calc.delivery.address}</div>}
+                </td>
+                <td className={cn(td, 'text-right tabular-nums')} colSpan={3}>
+                  {cost > 0 && `${leg.trips} × ${money(leg.price ?? 0)}`}
+                </td>
+                <td className={cn(td, 'text-right tabular-nums')}>{cost > 0 && money(cost)}</td>
+              </tr>
+            )
+          })}
           <tr className="font-semibold">
             <td className={td} colSpan={4}>
               Разом оренда
@@ -496,15 +514,15 @@ export function KpSheet() {
               {money(rentSum)}
             </td>
           </tr>
-          {rows.map(({ w, i, r }) => (
+          {(calc.deposit != null ? rows.slice(0, 1) : rows).map(({ w, i, r }) => (
             <tr key={`dep-${w.id}`}>
               <td className={td}>
-                Завдаток{many ? ` (стіна ${i + 1})` : ''}
+                Завдаток{many && calc.deposit == null ? ` (стіна ${i + 1})` : ''}
                 <div className="text-[10px] text-[#57534e]">Повертається при поверненні риштування</div>
               </td>
               <td className={td} colSpan={3} />
               <td className={cn(td, 'text-right tabular-nums')} data-testid="kp-deposit">
-                {money(r.totals!.deposit)}
+                {money(calc.deposit ?? r.totals!.deposit)}
               </td>
             </tr>
           ))}

@@ -36,7 +36,9 @@ interface LabState extends ViewState {
 
 const LabContext = createContext<LabState | null>(null)
 
-const STORAGE_KEY = 'bp-scaffold.lab'
+/** Суфікс змінено разом із стартовим варіантом: збережений раніше вибір не перекриває D. */
+const STORAGE_KEY = 'bp-scaffold.lab.d'
+const START_VARIANT = 'D'
 
 const isStep = (v: string | null): v is string => !!v && VARIANTS.some((x) => x.code === v)
 
@@ -71,7 +73,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const seedScene = SCENE_BY_ID.get(url.sceneId ?? stored.sceneId ?? '') ?? SCENES[0]
   const [view, setView] = useState<ViewState>({
     sceneId: seedScene.id,
-    step: url.step ?? (isStep(stored.step ?? null) ? stored.step! : '0'),
+    step: url.step ?? (isStep(stored.step ?? null) ? stored.step! : START_VARIANT),
     role: url.role ?? stored.role ?? 'manager',
   })
   const [hidden, setHidden] = useState(Boolean(url.hidden))

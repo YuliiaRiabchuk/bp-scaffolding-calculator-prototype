@@ -2,8 +2,10 @@ import { cpById, cpLabel } from '@/mock/counterparties'
 import {
   DEPENDS_ON_ANCHORS,
   DEPENDS_ON_LEVELS,
+  isExtra,
   type Catalog,
   type ElementId,
+  type KitId,
   type Overrides,
   type Pick,
   type WallParams,
@@ -22,6 +24,31 @@ export interface Wall {
   overrides: Overrides
 }
 
+/** Одна ходка: доставка на об'єкт або вивіз назад. `price` — грн за рейс. */
+export interface DeliveryLeg {
+  on: boolean
+  trips: number | null
+  price: number | null
+}
+
+/** Доставка на весь розрахунок, не на стіну. В оренду не входить. */
+export interface Delivery {
+  on: boolean
+  address: string
+  out: DeliveryLeg
+  back: DeliveryLeg
+}
+
+export const NO_DELIVERY: Delivery = {
+  on: false,
+  address: '',
+  out: { on: true, trips: 1, price: null },
+  back: { on: true, trips: 1, price: null },
+}
+
+export const legCost = (l: DeliveryLeg) => (l.on ? (l.trips ?? 0) * (l.price ?? 0) : 0)
+export const deliveryCost = (d: Delivery) => (d.on ? legCost(d.out) + legCost(d.back) : 0)
+
 export interface Calculation {
   /** id збереженого розрахунку; null — новий, ще не збережений. */
   savedId: string | null
@@ -33,6 +60,9 @@ export interface Calculation {
   object: string
   walls: Wall[]
   activeWallId: string
+  /** Застава, яку поставив менеджер, грн; null — розрахункова. */
+  deposit: number | null
+  delivery: Delivery
   /** Термін для КП, діб (пропозиція). */
   termDays: number
   vat: boolean
@@ -75,6 +105,8 @@ export function newCalc(prices: Catalog, walls: Wall[] = [newWall()], counterpar
     object,
     walls,
     activeWallId: walls[0].id,
+    deposit: null,
+    delivery: NO_DELIVERY,
     termDays: 30,
     vat: true,
     manager: 'Олена Коваль',
@@ -92,6 +124,8 @@ export function fromSaved(s: SavedCalc): Calculation {
     object: s.object,
     walls,
     activeWallId: walls[0].id,
+    deposit: s.deposit ?? null,
+    delivery: s.delivery ?? NO_DELIVERY,
     termDays: s.termDays,
     vat: s.vat,
     manager: s.manager,
@@ -108,6 +142,8 @@ export function toSaved(c: Calculation, id: string, savedAt: string): SavedCalc 
     object: c.object,
     savedAt,
     manager: c.manager,
+    deposit: c.deposit,
+    delivery: c.delivery,
     termDays: c.termDays,
     vat: c.vat,
     walls: c.walls.map((w) => ({ params: w.params, overrides: w.overrides })),
@@ -120,8 +156,8 @@ export function pricesDiffer(a: Catalog, b: Catalog): boolean {
   if (a === b) return false
   if (a.paybackMonths !== b.paybackMonths || a.saleMarkup !== b.saleMarkup || a.depositPer100 !== b.depositPer100) return true
   return Object.keys(a.items).some((k) => {
-    const x = a.items[k as ElementId]
-    const y = b.items[k as ElementId]
+    const x = a.items[k as KitId]
+    const y = b.items[k as KitId]
     return x.price !== y.price || x.weight !== y.weight
   })
 }
@@ -207,6 +243,9 @@ export type Action =
   | { type: 'client'; counterpartyId: string | null; name: string }
   | { type: 'object'; value: string }
   | { type: 'term'; value: number }
+  /** `null` — повернути розрахункову заставу. */
+  | { type: 'deposit'; value: number | null }
+  | { type: 'delivery'; patch: Partial<Delivery> }
   | { type: 'vat'; value: boolean }
   | { type: 'reprice'; prices: Catalog }
   | { type: 'saved'; id: string; savedAt: string }
@@ -220,7 +259,12 @@ export type Action =
    */
   | { type: 'params'; id: string; patch: Partial<WallParams>; reset: 'all' | 'levels' | 'anchors' | 'none' }
   | { type: 'pick'; id: string; dim: 'height' | 'length'; pick: Pick }
-  | { type: 'override'; id: string; element: ElementId; value: number | null }
+  /** `value: null` — повернути розрахункову кількість. */
+  | { type: 'override'; id: string; element: KitId; value: number | null }
+  /** Каталог: стандартний елемент повертається з розрахунковою кількістю, додатковий — з 1 шт. */
+  | { type: 'kit-add'; id: string; elements: KitId[] }
+  | { type: 'kit-remove'; id: string; element: KitId }
+  | { type: 'kit-reset'; id: string }
 
 function dropKeys(o: Overrides, keys: ElementId[]): Overrides {
   const next = { ...o }
@@ -240,6 +284,10 @@ export function reducer(s: Calculation, a: Action): Calculation {
       return { ...s, counterpartyId: a.counterpartyId, client: a.name }
     case 'object':
       return { ...s, object: a.value }
+    case 'deposit':
+      return { ...s, deposit: a.value }
+    case 'delivery':
+      return { ...s, delivery: { ...s.delivery, ...a.patch } }
     case 'term':
       return { ...s, termDays: a.value }
     case 'vat':
@@ -286,6 +334,24 @@ export function reducer(s: Calculation, a: Action): Calculation {
         else overrides[a.element] = a.value
         return { ...w, overrides }
       })
+    case 'kit-add':
+      return mapWall(s, a.id, (w) => {
+        const overrides = { ...w.overrides }
+        for (const el of a.elements) {
+          if (isExtra(el)) overrides[el] = 1
+          else delete overrides[el]
+        }
+        return { ...w, overrides }
+      })
+    case 'kit-remove':
+      return mapWall(s, a.id, (w) => {
+        const overrides = { ...w.overrides }
+        if (isExtra(a.element)) delete overrides[a.element]
+        else overrides[a.element] = null
+        return { ...w, overrides }
+      })
+    case 'kit-reset':
+      return mapWall(s, a.id, (w) => ({ ...w, overrides: {} }))
   }
 }
 

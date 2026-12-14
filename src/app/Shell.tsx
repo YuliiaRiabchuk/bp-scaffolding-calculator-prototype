@@ -24,7 +24,7 @@ import { ROLE_LABEL } from '@/lab/variants'
 /**
  * Оболонка CRM за `budprokat-crm/apps/crm/src/components/layout/{AppLayout,Sidebar}.tsx`
  * (порт з bp-2297-messengers-prototype): сайдбар `w-52` на тлі shell, робоча
- * область — біла картка `rounded-xl`. Живий пункт один — «Калькулятор лісів»
+ * область — біла картка `rounded-xl`. Живий пункт один — «Калькулятор»
  * (пропозиція: група «Склади», поруч із «Каталогом»); решта стоїть для
  * впізнаваності й нікуди не веде.
  */
@@ -42,10 +42,14 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-screen w-full gap-1 overflow-hidden bg-shell p-1">
       <Sidebar />
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border-strong bg-card">
-        <main id="main-content" className="relative min-h-0 flex-1 overflow-hidden">
-          {children}
-        </main>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border-strong bg-card">
+          <main id="main-content" className="relative min-h-0 flex-1 overflow-hidden">
+            {children}
+          </main>
+        </div>
+        {/* Панелі знизу (каталог комплектуючих) — окремою карткою під робочою областю, як у CRM. */}
+        <div id="drawer-slot" className="shrink-0 empty:hidden" />
       </div>
     </div>
   )
@@ -90,7 +94,7 @@ function Sidebar() {
       label: 'Склади',
       items: [
         { label: 'Каталог', icon: BookOpen },
-        { label: 'Калькулятор лісів', icon: Calculator, active: true, proposal: true },
+        { label: 'Калькулятор', icon: Calculator, active: true, proposal: true },
         { label: 'Склади', icon: Warehouse },
         { label: 'Рухи', icon: Boxes },
       ],

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeWall, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, rentForTerm, type WallParams } from '../src/domain/scaffold.ts'
+import { computeWall, inKit, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, rentForTerm, type WallParams } from '../src/domain/scaffold.ts'
 import { CATALOG } from '../src/mock/catalog.ts'
 
 const close = (a: number, b: number, eps = 0.005) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`)
@@ -100,6 +100,16 @@ test('сцена 4: ручна правка — 0 домкратів, +20 діа
   const r = computeWall(wall({}), { jack: 0, diagonal: 68 }, CATALOG)
   close(r.totals!.purchase, 158219 - 40 * 191 + 20 * 241)
   close(r.totals!.weight, 4430.94 - 40 * 2.14 + 20 * 5.75)
+})
+
+test('склад: прибраний елемент не рахується, доданий з каталогу рахується', () => {
+  const r = computeWall(wall({}), { jack: null, 'base-plate': 40 }, CATALOG)
+  close(r.totals!.purchase, 152979)
+  close(r.totals!.weight, 4430.94 - 40 * 2.14 + 40)
+  assert.equal(inKit('jack', { jack: null }), false)
+  assert.equal(inKit('jack', { jack: 0 }), true)
+  assert.equal(inKit('wheel', {}), false)
+  assert.equal(inKit('wheel', { wheel: 0 }), true)
 })
 
 test('сцена 5: 8 × 12 — один рівень 8 опор і 12 настилів, два — 16 і 24', () => {

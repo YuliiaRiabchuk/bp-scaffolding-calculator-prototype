@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
-import { AlertTriangle, ArrowLeft, Building2, ChevronDown, Clock, ExternalLink, Hash, Landmark, Phone, Plus, Search, ShieldCheck, User, Wallet, type LucideProps } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRightLeft, Building2, ChevronDown, Clock, ExternalLink, Hash, Landmark, Phone, Plus, Search, ShieldCheck, User, Wallet, type LucideProps } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,7 @@ import {
   TRUST_VARIANT,
   type Counterparty,
   type CounterpartyKind,
+  type Trust,
 } from '@/mock/counterparties'
 import { useCalc } from '@/state/calc-context'
 
@@ -31,8 +32,13 @@ const store = {
     list = [c, ...list]
     subs.forEach((f) => f())
   },
+  setTrust: (id: string, trust: Trust) => {
+    list = list.map((c) => (c.id === id ? { ...c, trust } : c))
+    subs.forEach((f) => f())
+  },
 }
-const useCounterparties = () => useSyncExternalStore(store.subscribe, store.get)
+export const setTrust = store.setTrust
+export const useCounterparties = () => useSyncExternalStore(store.subscribe, store.get)
 
 /* ─── Вид лісів: заготовка перемикача ──────────────────────────────── */
 
@@ -66,13 +72,13 @@ function KindGlyph({ kind, className }: { kind: CounterpartyKind; className?: st
   return <Icon className={cn('size-3.5 shrink-0 text-muted-fg', className)} aria-hidden />
 }
 
-const TONE: Record<CounterpartyKind, string> = {
+export const TONE: Record<CounterpartyKind, string> = {
   UL: 'rounded-md bg-violet-soft text-violet-fg',
   FL: 'rounded-full bg-accent-soft text-accent-fg',
   TEMPORARY: 'rounded-full bg-warning-soft text-warning-fg',
 }
 
-function initials(name: string) {
+export function initials(name: string) {
   return name
     .split(/\s+/)
     .filter(Boolean)
@@ -131,7 +137,7 @@ function normalizePhone(s: string) {
 }
 
 /**
- * Форма нового контрагента всередині пікера. ФО — ПІБ і телефон обов'язкові
+ * Форма нового контрагента всередині пікера. ФО — обов'язковий тільки телефон
  * (у CRM це тимчасовий контрагент до конвертації). ЮО — назва обов'язкова;
  * у CRM юрособа заводиться повною формою на окремій сторінці.
  */
@@ -142,11 +148,12 @@ function CreateInline({ kind, seed, onBack, onCreated }: { kind: 'fl' | 'org'; s
   const [tried, setTried] = useState(false)
   const fl = kind === 'fl'
   const phoneOk = normalizePhone(phone)
-  const nameErr = tried && !name.trim() ? (fl ? 'Вкажіть ПІБ' : 'Вкажіть назву юрособи') : null
-  const phoneErr = tried && fl && !phoneOk ? 'Телефон у форматі 0XX XXX XX XX' : null
+  const nameErr = tried && !fl && !name.trim() ? 'Вкажіть назву юрособи' : null
+  const phoneMissing = !phoneOk && (fl || phone.trim() !== '')
+  const phoneErr = tried && phoneMissing ? 'Введіть коректний телефон у форматі +380…' : null
   const submit = () => {
     setTried(true)
-    if (!name.trim() || (fl && !phoneOk)) return
+    if ((!fl && !name.trim()) || phoneMissing) return
     const c: Counterparty = {
       id: `cp-new-${Date.now()}`,
       kind: fl ? 'TEMPORARY' : 'UL',
@@ -181,28 +188,35 @@ function CreateInline({ kind, seed, onBack, onCreated }: { kind: 'fl' | 'org'; s
         <Button type="button" variant="ghost" size="small" onClick={onBack} aria-label="Назад до пошуку">
           <ArrowLeft />
         </Button>
-        <span className="text-body font-semibold text-fg">{fl ? 'Нова фізособа' : 'Нова юрособа'}</span>
+        <span className="text-body font-semibold text-fg">{fl ? 'Новий контрагент' : 'Нова юрособа'}</span>
+        {fl && <span className="ml-auto text-mono text-muted-fg">тимчасовий</span>}
       </div>
       {fl ? (
         <>
-          {field('ПІБ', name, setName, nameErr, 'cp-new-name', { autoFocus: !name })}
-          {field('Телефон', phone, setPhone, phoneErr, 'cp-new-phone', { inputMode: 'tel', placeholder: '067 000 00 00', autoFocus: !!name })}
+          {field('Телефон', phone, setPhone, phoneErr, 'cp-new-phone', { inputMode: 'tel', placeholder: '+380 67 000 00 00', autoFocus: !phone })}
+          {field('ПІБ (необов’язково)', name, setName, null, 'cp-new-name', { placeholder: 'Іванов Іван Іванович', autoFocus: !!phone })}
         </>
       ) : (
         <>
           {field('Назва', name, setName, nameErr, 'cp-new-name', { autoFocus: true, placeholder: 'ТОВ «…»' })}
           {field('ЄДРПОУ', code, (v) => setCode(digits(v).slice(0, 8)), null, 'cp-new-edrpou', { inputMode: 'numeric' })}
-          {field('Телефон', phone, setPhone, null, 'cp-new-phone', { inputMode: 'tel', placeholder: '067 000 00 00' })}
+          {field('Телефон', phone, setPhone, phoneErr, 'cp-new-phone', { inputMode: 'tel', placeholder: '+380 67 000 00 00' })}
         </>
       )}
-      <Button type="submit" data-testid="cp-create">
-        Створити
-      </Button>
+      <div className="flex items-center justify-end gap-2">
+        <Button type="button" variant="ghost" size="small" onClick={onBack}>
+          Скасувати
+        </Button>
+        <Button type="submit" size="small" data-testid="cp-create">
+          Створити й вибрати
+        </Button>
+      </div>
     </form>
   )
 }
 
-export function ClientPicker({ className }: { className?: string }) {
+/** `change` — кнопка «Змінити» в шапці картки замість поля, коли назва вже стоїть у самій картці. */
+export function ClientPicker({ className, change = false }: { className?: string; change?: boolean }) {
   const { calc, dispatch } = useCalc()
   const all = useCounterparties()
   const [open, setOpen] = useState(false)
@@ -238,7 +252,14 @@ export function ClientPicker({ className }: { className?: string }) {
       contentClassName="max-w-[calc(100vw-24px)]"
       minWidth="22rem"
       collisionPadding={12}
+      align={change ? 'end' : 'start'}
       trigger={
+        change ? (
+          <Button variant="secondary" size="small" className={className} data-testid="client">
+            <ArrowRightLeft />
+            Змінити
+          </Button>
+        ) : (
         <button
           type="button"
           data-testid="client"
@@ -250,9 +271,10 @@ export function ClientPicker({ className }: { className?: string }) {
           )}
         >
           {selected ? <KindGlyph kind={selected.kind} /> : <Search className="size-3.5 shrink-0 text-subtle" />}
-          {selected ? <span className="mr-auto truncate font-medium">{cpLabel(selected)}</span> : <span className="mr-auto truncate text-muted-fg">Пошук або новий контрагент</span>}
+          {selected ? <span className="mr-auto truncate font-medium">{cpLabel(selected)}</span> : <span className="mr-auto truncate text-muted-fg">Пошук за ПІБ, телефоном, ЄДРПОУ</span>}
           <ChevronDown className="size-3.5 shrink-0 text-muted-fg" />
         </button>
+        )
       }
     >
       {creating ? (
@@ -260,14 +282,10 @@ export function ClientPicker({ className }: { className?: string }) {
       ) : (
         <div className="flex max-h-[26rem] flex-col">
           <div className="shrink-0 border-b border-border p-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-fg" aria-hidden />
-              <Input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="ПІБ, назва, телефон, ЄДРПОУ" className="pl-8" data-testid="cp-search" />
-            </div>
+            <Input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Введіть ПІБ, телефон або ЄДРПОУ" aria-label="Пошук контрагента" data-testid="cp-search" />
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto py-1">
-            {!query && <div className="px-3 pb-1 pt-1.5 text-mono font-semibold uppercase tracking-wide text-muted-fg">Усі контрагенти</div>}
-            {found.length === 0 && <div className="px-3 py-4 text-center text-body text-muted-fg">За «{query}» нікого не знайдено</div>}
+          <div className={cn('min-h-0 flex-1 overflow-y-auto', query && 'min-h-[220px]')}>
+            {found.length === 0 && <div className="px-3 py-3 text-body text-muted-fg">Нічого не знайдено</div>}
             {found.map((c) => (
               <ItemRow key={c.id} item={c} selected={c.id === calc.counterpartyId} onSelect={pick} />
             ))}
@@ -301,7 +319,7 @@ export function ClientPicker({ className }: { className?: string }) {
                   <DropdownMenuContent align="end" side="top" className="min-w-[220px]">
                     <DropdownMenuItem onSelect={() => setCreating('fl')}>
                       <User className="text-accent-fg" />
-                      Створити ФО
+                      Створити тимчасову ФО
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => setCreating('org')}>
                       <Building2 className="text-violet-fg" />

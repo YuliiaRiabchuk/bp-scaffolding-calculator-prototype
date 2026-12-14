@@ -32,7 +32,7 @@ const setQty = (el, v) => async (p) => {
   await p.click(sel, { clickCount: 3 })
   await p.type(sel, String(v))
 }
-const ONLY = argOf('--variants', '0,A,B,C').split(',')
+const ONLY = argOf('--variants', '0,A,B,C,D').split(',')
 const PER_VARIANT = (v) => [
   [`${v}-1-control`, v, 'control'],
   [`${v}-2-rounding`, v, 'rounding'],
@@ -56,6 +56,18 @@ const PER_VARIANT = (v) => [
 ]
 const FRAMES = [
   ...ONLY.flatMap(PER_VARIANT),
+  ['D-12-chat', 'D', 'control', async (p) => p.click('[data-testid="cp-write"]')],
+  [
+    'D-13-comment',
+    'D',
+    'control',
+    async (p) => {
+      await p.type('[data-testid="comment-input"]', 'КП на 2 місяці, чекають до п’ятниці')
+      await p.click('[data-testid="comment-send"]')
+      await sleep(150)
+      await p.$eval('[data-testid="comment-input"]', (el) => el.scrollIntoView({ block: 'end' }))
+    },
+  ],
   ['11-client-picker', '0', 'blank', async (p) => p.click('[data-testid="client"]')],
   [
     '11-client-create',
