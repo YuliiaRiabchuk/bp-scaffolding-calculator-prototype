@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { CARD } from './CardHeader'
 import { Pencil, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { money, parseNum } from '@/lib/format'
@@ -87,7 +88,8 @@ export function DepositField() {
 }
 
 /** Доставка й вивіз: адреса одна, рейси й ціна за рейс у кожного свої. */
-export function DeliveryForm({ className }: { className?: string }) {
+/** `card` — картка з шапкою, як у лівій колонці варіанта D. */
+export function DeliveryForm({ className, card = false }: { className?: string; card?: boolean }) {
   const { calc, dispatch } = useCalc()
   const d = calc.delivery
   const set = (patch: Partial<Delivery>) => dispatch({ type: 'delivery', patch })
@@ -119,10 +121,11 @@ export function DeliveryForm({ className }: { className?: string }) {
     )
   }
   return (
-    <section className={cn('flex flex-col gap-3', className)} aria-label="Доставка">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-body font-semibold text-fg">Доставка</h2>
+    <section className={cn('flex flex-col gap-3', card && CARD + ' gap-0', className)} aria-label="Доставка">
+      <div className={cn('flex items-center justify-between gap-3', card && 'min-h-10 px-3 pb-1.5 pt-2')}>
+        <h2 className={card ? 'text-mono font-semibold uppercase tracking-[0.04em] text-muted-fg' : 'text-body font-semibold text-fg'}>Доставка</h2>
         <SegmentedControl<'no' | 'yes'>
+          size={card ? 'sm' : undefined}
           ariaLabel="Доставка"
           value={d.on ? 'yes' : 'no'}
           onChange={(v) => set({ on: v === 'yes' })}
@@ -133,7 +136,7 @@ export function DeliveryForm({ className }: { className?: string }) {
         />
       </div>
       {d.on && (
-        <>
+        <div className={cn('flex flex-col gap-3', card && 'px-3 pb-3 pt-1')}>
           <label className="flex flex-col gap-1">
             <span className="text-label font-medium text-fg-2">Адреса</span>
             <Input value={d.address} onChange={(e) => set({ address: e.target.value })} placeholder="Вулиця, будинок" className="h-8" data-testid="delivery-address" />
@@ -153,7 +156,7 @@ export function DeliveryForm({ className }: { className?: string }) {
               {money(deliveryCost(d))}
             </span>
           </div>
-        </>
+        </div>
       )}
     </section>
   )

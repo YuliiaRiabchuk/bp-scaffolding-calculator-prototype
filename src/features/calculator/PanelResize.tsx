@@ -1,13 +1,19 @@
+import { cn } from '@/lib/utils'
 import { useState, type KeyboardEvent, type PointerEvent } from 'react'
 
-const KEY = 'bp_calc_cp_width'
-export const PANEL_MIN = 304
-export const PANEL_MAX = 480
 const STEP = 16
-const clamp = (n: number) => Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(n)))
 
-/** Ширина правої панелі; `null`, доки менеджер її не змінив. Зберігається в браузері, як у панелях CRM. */
-export function usePanelWidth() {
+/** Межі й ключ сховища: права панель контрагента і ліва колонка параметрів. */
+export const PANELS = {
+  right: { key: 'bp_calc_cp_width', min: 304, max: 480 },
+  left: { key: 'bp_calc_params_width', min: 288, max: 420 },
+} as const
+type Side = keyof typeof PANELS
+
+/** Ширина панелі; `null`, доки менеджер її не змінив. Зберігається в браузері, як у панелях CRM. */
+export function usePanelWidth(side: Side = 'right') {
+  const { key: KEY, min, max } = PANELS[side]
+  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)))
   const [width, set] = useState<number | null>(() => {
     const n = Number.parseInt(localStorage.getItem(KEY) ?? '', 10)
     return Number.isFinite(n) ? clamp(n) : null
@@ -20,8 +26,13 @@ export function usePanelWidth() {
   return [width, setWidth] as const
 }
 
-/** Хват на лівому краї панелі, як `.resize-handle` у CRM: видно при наведенні, стрілки по 16 px. */
-export function PanelResize({ width, onChange }: { width: number | null; onChange: (n: number) => void }) {
+/**
+ * Хват на внутрішньому краї панелі, як `.resize-handle` у CRM: видно при наведенні, стрілки по 16 px.
+ * Права панель тягнеться за лівий край, ліва колонка — за правий.
+ */
+export function PanelResize({ width, onChange, side = 'right' }: { width: number | null; onChange: (n: number) => void; side?: Side }) {
+  const { min: PANEL_MIN, max: PANEL_MAX } = PANELS[side]
+  const dir = side === 'right' ? -1 : 1
   const real = (el: Element) => el.parentElement!.getBoundingClientRect().width
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
@@ -30,7 +41,7 @@ export function PanelResize({ width, onChange }: { width: number | null; onChang
     const x0 = e.clientX
     const w0 = real(el)
     el.setPointerCapture(e.pointerId)
-    const move = (m: globalThis.PointerEvent) => onChange(w0 + x0 - m.clientX)
+    const move = (m: globalThis.PointerEvent) => onChange(w0 + dir * (m.clientX - x0))
     const stop = () => {
       el.removeEventListener('pointermove', move)
       el.removeEventListener('lostpointercapture', stop)
@@ -40,7 +51,7 @@ export function PanelResize({ width, onChange }: { width: number | null; onChang
   }
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const w = real(e.currentTarget)
-    const next = { ArrowLeft: w + STEP, ArrowRight: w - STEP, Home: PANEL_MIN, End: PANEL_MAX }[e.key]
+    const next = { ArrowLeft: w - dir * STEP, ArrowRight: w + dir * STEP, Home: PANEL_MIN, End: PANEL_MAX }[e.key]
     if (next == null) return
     e.preventDefault()
     onChange(next)
@@ -50,15 +61,15 @@ export function PanelResize({ width, onChange }: { width: number | null; onChang
       role="separator"
       tabIndex={0}
       aria-orientation="vertical"
-      aria-label="Ширина панелі контрагента"
+      aria-label={side === 'right' ? 'Ширина панелі контрагента' : 'Ширина панелі параметрів'}
       aria-valuemin={PANEL_MIN}
       aria-valuemax={PANEL_MAX}
       aria-valuenow={width ?? PANEL_MIN}
       title="Потягніть, щоб змінити ширину"
-      data-testid="cp-resize"
+      data-testid={side === 'right' ? 'cp-resize' : 'params-resize'}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-      className="group/resize absolute inset-y-0 -left-1 z-10 w-2.5 cursor-col-resize touch-none outline-none"
+      className={cn('group/resize absolute inset-y-0 z-10 w-2.5 cursor-col-resize touch-none outline-none', side === 'right' ? '-left-1' : '-right-1')}
     >
       <span
         aria-hidden

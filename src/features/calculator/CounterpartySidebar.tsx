@@ -40,7 +40,7 @@ export function CounterpartySidebar() {
     <Shell>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-canvas p-3">
         <section className="rounded-lg border border-border bg-card" data-testid="client-card">
-          <header className="flex min-h-9 items-center gap-2 px-3 pb-1.5 pt-2">
+          <header className="flex min-h-10 items-center gap-2 px-3 pb-1.5 pt-2">
             <h2 className="text-mono font-semibold uppercase tracking-[0.04em] text-muted-fg">Контрагент</h2>
             {c && <ClientPicker change className="ml-auto" />}
           </header>
@@ -74,7 +74,7 @@ export function CounterpartySidebar() {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <aside className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-border" aria-label="Контрагент" data-testid="cp-sidebar">
+    <aside className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Контрагент" data-testid="cp-sidebar">
       {children}
     </aside>
   )

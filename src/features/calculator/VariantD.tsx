@@ -13,6 +13,7 @@ import { StalePricesCallout } from './chrome'
 import { KitHeader } from './Variant0'
 import { CounterpartySidebar } from './CounterpartySidebar'
 import { PanelResize, usePanelWidth } from './PanelResize'
+import { CARD, CardHeader } from './CardHeader'
 import { KitCatalogDrawer } from './KitCatalogDrawer'
 import { DeliveryForm, DepositField } from './money-fields'
 
@@ -26,6 +27,7 @@ export function VariantD() {
   const [kitMode, setKitMode] = useState<'wall' | 'all'>('wall')
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [panelWidth, setPanelWidth] = usePanelWidth()
+  const [leftWidth, setLeftWidth] = usePanelWidth('left')
   const many = calc.walls.length > 1
   const idx = calc.walls.findIndex((w) => w.id === calc.activeWallId)
   const wall = calc.walls[idx]
@@ -52,39 +54,47 @@ export function VariantD() {
   )
   return (
     <div
-      className="grid min-h-0 flex-1 grid-cols-[17rem_minmax(488px,1fr)_minmax(18.5rem,var(--cp-w,18.5rem))] min-[1360px]:grid-cols-[17rem_minmax(488px,1fr)_minmax(19rem,var(--cp-w,19rem))] min-[1600px]:grid-cols-[20rem_minmax(488px,1fr)_minmax(19rem,var(--cp-w,24rem))]"
-      style={panelWidth ? ({ '--cp-w': `${panelWidth}px` } as CSSProperties) : undefined}
+      className="grid min-h-0 flex-1 grid-cols-[minmax(288px,var(--params-w,296px))_minmax(446px,1fr)_minmax(304px,var(--cp-w,304px))] bg-canvas min-[1600px]:grid-cols-[minmax(288px,var(--params-w,320px))_minmax(446px,1fr)_minmax(304px,var(--cp-w,24rem))]"
+      style={{ ...(panelWidth && { '--cp-w': `${panelWidth}px` }), ...(leftWidth && { '--params-w': `${leftWidth}px` }) } as CSSProperties}
     >
-      <aside className="flex min-h-0 flex-col overflow-y-auto border-r border-border" aria-label="Параметри стіни">
-        <label className="flex flex-col gap-1 border-b border-border px-4 py-3">
-          <span className="text-label font-medium text-fg-2">Об'єкт</span>
+      <div className="relative flex min-h-0 min-w-0">
+      <aside className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [scrollbar-width:thin]" aria-label="Параметри стіни">
+        <section className={cn(CARD, 'shrink-0')}>
+          <CardHeader title="Об'єкт" />
           <Input
+            aria-label="Об'єкт"
             placeholder="Адреса, корпус"
             title="Пропозиція: об'єкт клієнта для пошуку й КП"
             value={calc.object}
             onChange={(e) => dispatch({ type: 'object', value: e.target.value })}
-            className="h-8"
+            className="mx-3 mb-3 h-8 w-[calc(100%-1.5rem)]"
             data-testid="object"
           />
-        </label>
-        <WallTabs className="border-b border-border px-4 py-2.5" />
-        <div className="px-4 py-4">
-          <ParamsForm />
-        </div>
-        <DeliveryForm className="border-t border-border px-4 pb-4 pt-3.5" />
+        </section>
+        <section className={cn(CARD, 'shrink-0')}>
+          {/* Кілька стін у шапку не вміщаються: таби переходять окремим рядком. */}
+          <CardHeader title="Стіни">{!many && <WallTabs className="min-w-0" />}</CardHeader>
+          {many && <WallTabs className="px-3 pb-2" />}
+          <div className="px-3 pb-3 pt-1">
+            <ParamsForm />
+          </div>
+        </section>
+        <DeliveryForm card className="shrink-0" />
       </aside>
+      <PanelResize side="left" width={leftWidth} onChange={setLeftWidth} />
+      </div>
       {/* На низькому екрані каталог лишає таблиці кілька рядків, тому гортається вся колонка. */}
       <section
-        className={cn('@container flex min-h-0 min-w-0 flex-col', catalogOpen && '[@media(max-height:850px)]:overflow-y-auto')}
+        className={cn('@container flex min-h-0 min-w-0 flex-col gap-3 py-3 [scrollbar-width:thin]', catalogOpen && '[@media(max-height:850px)]:overflow-y-auto')}
         aria-label="Результат"
       >
-        <StalePricesCallout className="mx-5 mt-3" />
+        <StalePricesCallout />
         <Summary />
         <div
-          className={cn('mx-5 mb-4 flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card @max-[540px]:mx-3', catalogOpen && '[@media(max-height:850px)]:shrink-0')}
+          className={cn('flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card', catalogOpen && '[@media(max-height:850px)]:shrink-0')}
           data-testid="kit-card"
         >
-          <KitHeader kitMode={kitMode} setKitMode={setKitMode} hint={kitActions || ' '} className="px-4 pt-3" />
+          <KitHeader kitMode={kitMode} setKitMode={setKitMode} hint={kitActions || ' '} className="min-h-10 px-3 pb-1.5 pt-2" titleClassName="text-mono font-semibold uppercase tracking-[0.04em] text-muted-fg" />
           <div className="min-h-0 overflow-y-auto">
             <KitTable mode={many ? kitMode : 'wall'} compact onAdd={() => setCatalogOpen(true)} addOpen={catalogOpen} />
           </div>
@@ -113,10 +123,10 @@ function Summary() {
   const { on, out, back } = calc.delivery
   const deliveryLabel = out.on === back.on ? 'Доставка й вивіз' : out.on ? 'Доставка' : 'Вивіз'
   return (
-    <div className="mx-5 my-3.5 shrink-0 rounded-lg border border-border bg-card px-4 pb-3.5 pt-3 @max-[540px]:mx-3" data-testid="totals">
+    <div className="shrink-0 rounded-lg border border-border bg-card px-3 pb-3" data-testid="totals">
       <div className="grid grid-cols-[minmax(0,1fr)_10.5rem] gap-6 @max-[590px]:grid-cols-1 @max-[590px]:gap-3">
         <div className="min-w-0">
-          <h2 className="mb-2 text-title font-semibold text-fg">Оренда за строком{many && <span className="font-normal text-muted-fg">, усі стіни</span>}</h2>
+          <h2 className="flex min-h-10 items-center pb-1.5 pt-2 text-mono font-semibold uppercase tracking-[0.04em] text-muted-fg">Оренда за строком{many && <span className="font-normal text-muted-fg">, усі стіни</span>}</h2>
           <table className="w-full border-separate border-spacing-0 text-body tabular-nums" data-testid="rent-terms">
             <thead>
               <tr>

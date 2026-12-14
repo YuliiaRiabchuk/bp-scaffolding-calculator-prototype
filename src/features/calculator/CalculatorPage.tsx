@@ -1,4 +1,5 @@
 import { useLab } from '@/lab/lab-state'
+import { cn } from '@/lib/utils'
 import type { SceneId } from '@/lab/scenes'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { buildScene } from '@/state/calc'
@@ -56,7 +57,7 @@ function PageHeader() {
   const { view } = useCalc()
   const inCalc = view === 'calc' || (view === 'saved' && step === 'C')
   return (
-    <header className="flex shrink-0 items-center gap-4 border-b border-border px-5 py-3">
+    <header className={cn('flex shrink-0 items-center gap-4 border-b border-border py-3', step === 'D' ? 'px-3' : 'px-5')}>
       <h1 className="shrink-0 text-headline font-semibold tracking-tight text-fg">Калькулятор</h1>
       <ScaffoldKindSelect />
       {inCalc && (

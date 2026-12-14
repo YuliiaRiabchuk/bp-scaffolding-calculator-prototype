@@ -424,7 +424,7 @@ export function KitTable({
       className={cn(
         'w-full border-collapse',
         inCard
-          ? '[&_tr>*:first-child:not([colspan])]:pl-4 [&_tr>*:last-child:not([colspan])]:pr-4 @max-[540px]:[&_:is(td,th):not(:first-child):not(:last-child)]:px-1.5'
+          ? '[&_tr>*:first-child:not([colspan])]:pl-3 [&_tr>*:last-child:not([colspan])]:pr-3 @max-[540px]:[&_:is(td,th):not(:first-child):not(:last-child)]:px-1.5'
           : FULL_BLEED,
       )}
       data-testid="kit"
