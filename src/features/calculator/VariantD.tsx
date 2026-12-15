@@ -15,6 +15,7 @@ import { KitHeader } from './Variant0'
 import { CounterpartySidebar } from './CounterpartySidebar'
 import { PanelResize, usePanelWidth } from './PanelResize'
 import { CARD, CardHeader } from './CardHeader'
+import { useVatFactor } from './vat'
 import { KitCatalogDrawer } from './KitCatalogDrawer'
 import { DeliveryForm, DepositField } from './money-fields'
 
@@ -122,15 +123,15 @@ export function VariantD() {
 }
 
 /**
- * Оренда за строком. Згорнута картка показує добу, заставу, доставку й площу,
+ * Оренда за строком. Згорнута картка показує добу, ціну за м² / добу, заставу, доставку й площу,
  * «Усі суми» розгортає таблицю строків і продаж комплекту. Перемикач ПДВ у
- * картці «Об'єкт»: розрахункова оренда без ПДВ, з ПДВ — × 1,2, як у КП.
+ * картці «Об'єкт»: суми таблиці з ПДВ, «Без ПДВ» ділить оренду й продаж на 1,2, як у КП.
  */
 function Summary() {
   const { calc, results, total: t } = useCalc()
   const [more, setMore] = useState(false)
   const many = calc.walls.length > 1
-  const k = calc.vat ? 1.2 : 1
+  const k = useVatFactor()
   const x = (n: number | undefined) => (n == null ? undefined : n * k)
   const terms: { name: string; sum: number | undefined; days: number; testId: string }[] = [
     { name: 'Доба', sum: x(t?.rentDay), days: 1, testId: 'rent-day' },
@@ -195,13 +196,14 @@ function Summary() {
           <div className="flex flex-col justify-center gap-2.5 border-l border-border pl-5 @max-[590px]:flex-row @max-[590px]:flex-wrap @max-[590px]:justify-start @max-[590px]:gap-x-5 @max-[590px]:gap-y-2 @max-[590px]:border-l-0 @max-[590px]:pl-0">
             <DepositField />
             {delivery}
-            {stat('Продаж комплекту', t ? money(t.sale) : '—')}
+            {stat('Продаж комплекту', t ? money(t.sale * k) : '—')}
             {area}
           </div>
         </div>
       ) : (
         <div className="flex flex-wrap gap-x-8 gap-y-2">
           {stat('Оренда за добу', terms[0].sum != null ? money(terms[0].sum) : '—', 'rent-day')}
+          {stat('За м² / добу', terms[0].sum != null && t && t.area > 0 ? rate(terms[0].sum / t.area / terms[0].days) : '—', 'rate-m2-day')}
           <DepositField />
           {delivery}
           {area}

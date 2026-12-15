@@ -73,7 +73,7 @@ export interface RoundOptions {
   up: number
   /** Розмір кратний секції: варіант один. */
   exact: boolean
-  /** Варіант за замовчуванням: найближчий, при рівній відстані більший. */
+  /** Варіант за замовчуванням: менший, як у таблиці (`ЦІЛЕ(висота / 2) * 2`). */
   preferred: Pick
 }
 
@@ -86,8 +86,7 @@ export function roundOptions(actual: number, step: number): RoundOptions | null 
   const down = Math.floor(k) * step
   const up = Math.ceil(k) * step
   if (down === 0) return { down: null, up, exact: false, preferred: 'up' }
-  const preferred: Pick = actual - down < up - actual ? 'down' : 'up'
-  return { down, up, exact: false, preferred }
+  return { down, up, exact: false, preferred: 'down' }
 }
 
 export function pickSize(opts: RoundOptions, pick: Pick | null): number {
@@ -169,6 +168,10 @@ export function passportWarning(actualHeight: number, anchors: boolean): boolean
 
 /* ─── Гроші й вага ─────────────────────────────────────────────────── */
 
+export const VAT_RATE = 0.2
+/** Ціни таблиці з ПДВ: «Без ПДВ» ділить оренду й продаж на 1,2. Застави й доставки не стосується. */
+export const vatFactor = (vat: boolean): number => (vat ? 1 : 1 / (1 + VAT_RATE))
+
 export interface Totals {
   area: number
   weight: number
@@ -242,7 +245,7 @@ export interface WallParams {
   /** Фактичні розміри, як ввів менеджер; null — поле порожнє. */
   height: number | null
   length: number | null
-  /** Вибір округлення; null — за замовчуванням (найближчий). */
+  /** Вибір округлення; null — за замовчуванням (менший). */
   heightPick: Pick | null
   lengthPick: Pick | null
   levels: number

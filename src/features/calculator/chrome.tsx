@@ -9,13 +9,14 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
 import { CELL, FULL_BLEED, HEAD_CELL } from '@/components/crm-table'
-import { isExtra, KIT_ORDER, rentForTerm, type Catalog, type KitId } from '@/domain/scaffold'
+import { isExtra, KIT_ORDER, rentForTerm, vatFactor, type Catalog, type KitId } from '@/domain/scaffold'
 import { amount, m2, money, parseNum } from '@/lib/format'
 import { useLab } from '@/lab/lab-state'
 import type { SavedCalc } from '@/mock/saved'
 import { legCost, TODAY } from '@/state/calc'
 import { calcTotals, useCalc } from '@/state/calc-context'
 import { NumberField } from './parts'
+import { useVatFactor } from './vat'
 
 export const dateUa = (iso: string) => iso.split('-').reverse().join('.')
 
@@ -66,6 +67,7 @@ export function SavedMark() {
 
 export function StalePricesCallout({ className }: { className?: string }) {
   const { calc, catalog, stalePrices, dispatch, total } = useCalc()
+  const f = useVatFactor()
   const next = useMemo(() => (stalePrices ? calcTotals(calc.walls, catalog) : null), [stalePrices, calc.walls, catalog])
   if (!stalePrices) return null
   return (
@@ -80,7 +82,7 @@ export function StalePricesCallout({ className }: { className?: string }) {
           data-testid="reprice"
           onClick={() => {
             dispatch({ type: 'reprice', prices: catalog })
-            toast('Перераховано за поточними цінами', next ? `Оренда ${money(next.rentMonth)} / міс.` : undefined)
+            toast('Перераховано за поточними цінами', next ? `Оренда ${money(next.rentMonth * f)} / міс.` : undefined)
           }}
         >
           Перерахувати за поточними цінами
@@ -90,8 +92,8 @@ export function StalePricesCallout({ className }: { className?: string }) {
       Суми за цінами на {calc.savedAt ? dateUa(calc.savedAt) : 'дату збереження'}. У довіднику ціни змінились
       {next && total && (
         <>
-          : оренда стане <span className="tabular-nums">{money(next.rentMonth)}</span> замість{' '}
-          <span className="tabular-nums">{money(total.rentMonth)}</span>
+          : оренда стане <span className="tabular-nums">{money(next.rentMonth * f)}</span> замість{' '}
+          <span className="tabular-nums">{money(total.rentMonth * f)}</span>
         </>
       )}
     </Callout>
@@ -409,7 +411,7 @@ export function KpControls({ className }: { className?: string }) {
  */
 export function KpSheet() {
   const { calc, results } = useCalc()
-  const k = calc.vat ? 1.2 : 1
+  const k = vatFactor(calc.vat)
   const many = calc.walls.length > 1
   const rows = calc.walls
     .map((w, i) => ({ w, i, r: results[i] }))
