@@ -1,3 +1,4 @@
+import { useVatFactor } from './vat'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -152,6 +153,7 @@ export function RoundingPick({
   onPick: (p: Pick) => void
 }) {
   const { calc } = useCalc()
+  const k = useVatFactor()
   if (!opts) return null
   const sections = (m: number) => m / (dim === 'height' ? 2 : 3)
   if (opts.exact) {
@@ -169,7 +171,7 @@ export function RoundingPick({
     const r = rentFor(wall.params, dim, p, calc.prices)
     return (
       <span className="tabular-nums">
-        {m} м{r != null && <span className="text-muted-fg"> · {money(r)}</span>}
+        {m} м{r != null && <span className="text-muted-fg"> · {money(r * k)}</span>}
       </span>
     )
   }
@@ -186,7 +188,7 @@ export function RoundingPick({
           { value: 'up', label: label('up', opts.up), testId: `${dim}-up` },
         ]}
       />
-      <span className="text-label text-muted-fg">Оренда на місяць; за замовчуванням ближчий</span>
+      <span className="text-label text-muted-fg">Оренда на місяць; за замовчуванням менший, як у таблиці</span>
     </div>
   )
 }

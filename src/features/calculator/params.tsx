@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronDown, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -10,23 +11,78 @@ import { money } from '@/lib/format'
 import type { Wall } from '@/state/calc'
 import { useCalc } from '@/state/calc-context'
 import { NumberField, RoundingPick, useResetGuard } from './parts'
+import { useVatFactor } from './vat'
 
 /* ─── Таби стін ────────────────────────────────────────────────────── */
+
+/** Більше табів в один рядок панелі не вміщається: далі стіна вибирається зі списку. */
+const MAX_WALL_TABS = 3
+
+function WallSelect() {
+  const { calc, dispatch } = useCalc()
+  const [open, setOpen] = useState(false)
+  const idx = calc.walls.findIndex((w) => w.id === calc.activeWallId)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="wall-select"
+          aria-label={`Стіна ${idx + 1} з ${calc.walls.length}, вибрати іншу`}
+          className="inline-flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-body font-medium text-fg transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg"
+        >
+          Стіна {idx + 1}
+          <span className="font-normal text-muted-fg">з {calc.walls.length}</span>
+          <ChevronDown className={cn('size-3 transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-h-80 w-56 overflow-y-auto p-1">
+        {calc.walls.map((w, i) => {
+          const on = w.id === calc.activeWallId
+          const { height, length } = w.params
+          return (
+            <button
+              key={w.id}
+              type="button"
+              data-testid={`wall-opt-${i + 1}`}
+              aria-pressed={on}
+              onClick={() => {
+                dispatch({ type: 'select-wall', id: w.id })
+                setOpen(false)
+              }}
+              className={cn(
+                'flex w-full items-center justify-between gap-3 rounded-sm px-2.5 py-2 text-left text-body transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg',
+                on && 'bg-muted font-medium text-fg',
+              )}
+            >
+              <span>Стіна {i + 1}</span>
+              <span className="text-label tabular-nums text-muted-fg">{height != null && length != null ? `${height} × ${length} м` : ''}</span>
+            </button>
+          )
+        })}
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 export function WallTabs({ className }: { className?: string }) {
   const { calc, dispatch } = useCalc()
   const idx = calc.walls.findIndex((w) => w.id === calc.activeWallId)
   return (
     <div className={cn('flex items-center gap-1.5', className)}>
-      <SegmentedControl<string>
-        size="sm"
-        variant="solid"
-        ariaLabel="Стіни"
-        value={calc.activeWallId}
-        onChange={(id) => dispatch({ type: 'select-wall', id })}
-        options={calc.walls.map((w, i) => ({ value: w.id, label: `Стіна ${i + 1}` }))}
-        className="min-w-0 overflow-x-auto"
-      />
+      {calc.walls.length > MAX_WALL_TABS ? (
+        <WallSelect />
+      ) : (
+        <SegmentedControl<string>
+          size="sm"
+          variant="solid"
+          ariaLabel="Стіни"
+          value={calc.activeWallId}
+          onChange={(id) => dispatch({ type: 'select-wall', id })}
+          options={calc.walls.map((w, i) => ({ value: w.id, label: `Стіна ${i + 1}` }))}
+          className="min-w-0 overflow-x-auto"
+        />
+      )}
       <Button variant="ghost" size="small" onClick={() => dispatch({ type: 'add-wall' })} className="shrink-0" data-testid="add-wall">
         <Plus />
         Стіна
@@ -126,6 +182,7 @@ export function ParamsForm({
 }) {
   const { calc, dispatch, results } = useCalc()
   const { guard, dialog } = useResetGuard()
+  const k = useVatFactor()
   const idx = calc.walls.findIndex((w) => w.id === calc.activeWallId)
   const wall = calc.walls[idx]
   const r = results[idx]
@@ -218,7 +275,7 @@ export function ParamsForm({
       <span className="text-label text-muted-fg">
         {otherRent != null && (
           <>
-            {p.kind === 'nojacks' ? 'З домкратами' : 'Без домкратів'}: <span className="tabular-nums text-fg-2">{money(otherRent)}</span> / міс.
+            {p.kind === 'nojacks' ? 'З домкратами' : 'Без домкратів'}: <span className="tabular-nums text-fg-2">{money(otherRent * k)}</span> / міс.
           </>
         )}
       </span>

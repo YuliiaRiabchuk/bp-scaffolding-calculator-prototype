@@ -60,10 +60,9 @@ const setQty = async (el, value) => {
   await page.keyboard.type(String(value))
   await sleep(120)
 }
-/** Варіант D: розгорнути «Усі суми» й рахувати без ПДВ, як у решті варіантів. */
+/** Варіант D: розгорнути «Усі суми», щоб було видно оренду за місяць. */
 const prepD = async () => {
   if (await exists('[data-testid="sum-more"][aria-expanded="false"]')) await click('[data-testid="sum-more"]')
-  if (await exists('[data-testid="calc-novat"][aria-pressed="false"], [data-testid="calc-novat"][aria-checked="false"]')) await click('[data-testid="calc-novat"]')
 }
 /** Обидва числа видно у вікні без прокрутки сторінки. */
 const visible = async () => {
@@ -92,11 +91,11 @@ const hscroll = () =>
 /* ─── Драйвери: де у варіанті що лежить ────────────────────────────── */
 
 const ROUND_CLICKS = {
-  '0': ['[data-testid="length-down"]'],
-  A: ['[data-testid="length-round"]', '[data-testid="length-down"]'],
-  B: ['[data-testid="step-2"]', '[data-testid="length-down"]'],
-  C: ['[data-testid="length-down"]'],
-  D: ['[data-testid="length-down"]'],
+  '0': ['[data-testid="length-up"]'],
+  A: ['[data-testid="length-round"]', '[data-testid="length-up"]'],
+  B: ['[data-testid="step-2"]', '[data-testid="length-up"]'],
+  C: ['[data-testid="length-up"]'],
+  D: ['[data-testid="length-up"]'],
 }
 const BEFORE_EDIT = { B: ['[data-testid="step-3"]', '[data-testid="edit-kit"]'] }
 
@@ -113,9 +112,9 @@ const SCENES = [
     '2',
     'rounding',
     async (v) => {
-      if (!(await RENT('12 184 грн')())) return false
+      if (!(await RENT('9 724 грн')())) return false
       for (const s of ROUND_CLICKS[v]) await click(s)
-      return RENT('11 286 грн')()
+      return RENT('10 500 грн')()
     },
   ],
   ['3', 'nojacks', RENT('16 731 грн')],
@@ -167,6 +166,7 @@ const SCENES = [
     'kp',
     async () => {
       const rows = (await page.$$('[data-testid="kp-row"]')).length
+      await click('[data-testid="kp-vat"]')
       const vat = await text('[data-testid="kp-rent-total"]')
       await click('[data-testid="kp-novat"]')
       const novat = await text('[data-testid="kp-rent-total"]')

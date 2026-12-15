@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeWall, inKit, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, rentForTerm, type WallParams } from '../src/domain/scaffold.ts'
+import { computeWall, inKit, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, rentForTerm, vatFactor, type WallParams } from '../src/domain/scaffold.ts'
 import { CATALOG } from '../src/mock/catalog.ts'
 
 const close = (a: number, b: number, eps = 0.005) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`)
@@ -42,20 +42,20 @@ test('сцена 1: контрольний приклад 10 × 57, 2 рівні
   close(t.weight, 4430.94)
 })
 
-test('сцена 2: стіна 9 × 38 — 8/10 за замовчуванням 10, 36/39 за замовчуванням 39', () => {
+test('сцена 2: стіна 9 × 38 — за замовчуванням вниз, як у таблиці: 8 і 36', () => {
   const h = roundOptions(9, 2)!
-  assert.deepEqual([h.down, h.up, h.preferred], [8, 10, 'up'])
+  assert.deepEqual([h.down, h.up, h.preferred], [8, 10, 'down'])
   const l = roundOptions(38, 3)!
-  assert.deepEqual([l.down, l.up, l.preferred], [36, 39, 'up'])
+  assert.deepEqual([l.down, l.up, l.preferred], [36, 39, 'down'])
   const l2 = roundOptions(37, 3)!
   assert.deepEqual([l2.down, l2.up, l2.preferred], [36, 39, 'down'])
-  assert.equal(pickSize(l, 'down'), 36)
+  assert.equal(pickSize(l, 'up'), 39)
   const r = computeWall(wall({ height: 9, length: 38 }), {}, CATALOG)
-  assert.equal(r.height, 10)
-  assert.equal(r.length, 39)
-  const r36 = computeWall(wall({ height: 9, length: 38, lengthPick: 'down' }), {}, CATALOG)
-  assert.equal(r36.length, 36)
-  assert.ok(r36.totals!.rentMonth < r.totals!.rentMonth)
+  assert.equal(r.height, 8)
+  assert.equal(r.length, 36)
+  const r39 = computeWall(wall({ height: 9, length: 38, lengthPick: 'up' }), {}, CATALOG)
+  assert.equal(r39.length, 39)
+  assert.ok(r39.totals!.rentMonth > r.totals!.rentMonth)
 })
 
 test('округлення: кратний розмір — один варіант, менше секції — тільки більший', () => {
@@ -127,4 +127,53 @@ test('сцена 6: 4 рівні на 6 м — помилка; 12 м без кр
   assert.equal(passportWarning(12, false), true)
   assert.equal(passportWarning(12, true), false)
   assert.equal(passportWarning(10, false), false)
+})
+
+test('ПДВ: суми таблиці з ПДВ, без ПДВ — поділені на 1,2', () => {
+  const t = computeWall(wall({}), {}, CATALOG).totals!
+  close(t.rentMonth * vatFactor(true), 17579.89)
+  close(t.rentMonth * vatFactor(false), 14649.91)
+})
+
+test('формули таблиці: кожна клітинка аркуша «Рамные леса» на сітці розмірів', () => {
+  const price = [774, 735, 241, 114, 167, 375, 191, 155]
+  const kg = [14.9, 14.16, 5.75, 2.27, 12, 12.1, 2.14, 4]
+  const ids = ['frame-end', 'frame-pass', 'diagonal', 'horizontal', 'deck', 'deck-support', 'jack', 'anchor'] as const
+  let cases = 0
+  for (let C3 = 2; C3 <= 31; C3 += 0.5)
+    for (let C4 = 3; C4 <= 61; C4 += 0.5)
+      for (const yes of [true, false])
+        for (const [boards, bare] of [[1, 0], [1, 1]]) {
+          const C23 = Math.trunc(C3 / 2) * 2
+          const C24 = Math.trunc(C4 / 3) * 3
+          const C26 = C23 / 2
+          const C27 = C24 / 3
+          const C = [
+            C26 * 2, // C30
+            C26 * C27 - C26, // C31
+            Math.ceil(C26 * C27 * 0.5), // C34
+            Math.floor(C26 * C27 * 1.5), // C35
+            boards * C24, // C37
+            (((bare + boards) * C24) / 3) * 2, // C38
+            (C24 / 3 + 1) * 2, // C40
+            yes ? (C23 >= 10 ? Math.trunc(((C23 - 8) / 2) * Math.trunc(C27 / 2)) : 0) : 0, // C41
+          ]
+          const D13 = C.reduce((a, n, i) => a + n * price[i], 0)
+          const p = wall({ height: C3, length: C4, levels: boards, levelsNoBoards: bare, anchors: yes })
+          const r = computeWall(p, {}, CATALOG)
+          assert.deepEqual(ids.map((id) => r.quantities![id]), C, `${C3} × ${C4}`)
+          const t = r.totals!
+          close(t.purchase, D13)
+          close(t.weight, C.reduce((a, n, i) => a + n * kg[i], 0))
+          close(t.rentDay, D13 / 8 / 30)
+          close(t.rentMonth, D13 / 9)
+          close(t.rent2Months, (D13 / 10) * 2)
+          close(t.rent3Months, (D13 / 11) * 3)
+          close(t.ratePerM2Day, D13 / 9 / 30.5 / (C23 * C24))
+          close(t.deposit, ((C23 * C24) / 100) * 3000)
+          close(t.sale, D13 * 1.2)
+          close(computeWall({ ...p, kind: 'nojacks' }, {}, CATALOG).totals!.purchase, D13 - C[6] * 191)
+          cases++
+        }
+  assert.ok(cases > 25000)
 })
