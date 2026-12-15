@@ -154,10 +154,13 @@ export function applyOverrides(base: Quantities, o: Overrides): Quantities {
 
 /* ─── Перевірки ────────────────────────────────────────────────────── */
 
+/** Рівнів настилу не більше, ніж секцій угору. */
+export const maxLevels = (height: number): number => Math.floor(height / SECTION_H)
+
 export function levelsError(height: number, levels: number): string | null {
   if (!Number.isInteger(levels) || levels < 0) return 'Рівнів настилу — ціле число від 0'
   if (levels > height / SECTION_H)
-    return `На висоті ${height} м не більше ${Math.floor(height / SECTION_H)} рівнів настилу`
+    return `На висоті ${height} м не більше ${maxLevels(height)} рівнів настилу`
   return null
 }
 

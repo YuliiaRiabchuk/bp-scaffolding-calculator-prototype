@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Callout } from '@/components/ui/callout'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { computeWall, rentFor, type Kind, type Pick, type RoundOptions } from '@/domain/scaffold'
+import { computeWall, maxLevels, rentFor, type Kind, type Pick, type RoundOptions } from '@/domain/scaffold'
 import { money } from '@/lib/format'
 import type { Wall } from '@/state/calc'
 import { useCalc } from '@/state/calc-context'
@@ -15,9 +15,7 @@ import { useVatFactor } from './vat'
 
 /* ─── Таби стін ────────────────────────────────────────────────────── */
 
-/** Більше табів в один рядок панелі не вміщається: далі стіна вибирається зі списку. */
-const MAX_WALL_TABS = 3
-
+/** Стіни перемикаються списком: кнопки поруч із «+ Стіна» в панель не вміщаються. */
 function WallSelect() {
   const { calc, dispatch } = useCalc()
   const [open, setOpen] = useState(false)
@@ -70,19 +68,7 @@ export function WallTabs({ className }: { className?: string }) {
   const idx = calc.walls.findIndex((w) => w.id === calc.activeWallId)
   return (
     <div className={cn('flex items-center gap-1.5', className)}>
-      {calc.walls.length > MAX_WALL_TABS ? (
-        <WallSelect />
-      ) : (
-        <SegmentedControl<string>
-          size="sm"
-          variant="solid"
-          ariaLabel="Стіни"
-          value={calc.activeWallId}
-          onChange={(id) => dispatch({ type: 'select-wall', id })}
-          options={calc.walls.map((w, i) => ({ value: w.id, label: `Стіна ${i + 1}` }))}
-          className="min-w-0 overflow-x-auto"
-        />
-      )}
+      {calc.walls.length > 1 && <WallSelect />}
       <Button variant="ghost" size="small" onClick={() => dispatch({ type: 'add-wall' })} className="shrink-0" data-testid="add-wall">
         <Plus />
         Стіна
@@ -243,10 +229,16 @@ export function ParamsForm({
           onCommit={(v) => dispatch({ type: 'params', id: wall.id, patch: { levelsNoBoards: v ?? 0 }, reset: 'levels' })}
         />
       </div>
-      {r.levelsError && (
+      {r.levelsError ? (
         <p className={cn('text-label font-medium text-danger-fg', row && 'max-w-52')} role="alert" data-testid="levels-error">
           {r.levelsError}
         </p>
+      ) : (
+        r.height != null && (
+          <p className="text-label text-muted-fg" data-testid="levels-max">
+            Висота {r.height} м: до {maxLevels(r.height)} рівнів
+          </p>
+        )
       )}
     </div>
   )
