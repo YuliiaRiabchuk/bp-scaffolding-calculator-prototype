@@ -145,8 +145,8 @@ const SCENES = [
     'errors',
     async () => {
       if (!(await exists('[data-testid="levels-error"]'))) return false
-      const [, w2] = await page.$$('[aria-label="Стіни"] [role="radio"]')
-      await w2.click()
+      await click('[data-testid="wall-select"]')
+      await click('[data-testid="wall-opt-2"]')
       await sleep(150)
       return exists('[data-testid="passport-warning"]')
     },
