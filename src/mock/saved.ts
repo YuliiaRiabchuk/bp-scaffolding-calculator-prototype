@@ -1,3 +1,4 @@
+import type { Arrange, Dir } from '@/domain/arrange3d'
 import type { Catalog, Overrides, WallParams } from '@/domain/scaffold'
 import type { Delivery } from '@/state/calc'
 import { CATALOG } from './catalog'
@@ -17,9 +18,12 @@ export interface SavedCalc {
   /** Застава, поставлена вручну; немає — розрахункова. */
   deposit?: number | null
   delivery?: Delivery
+  /** Розстановка стін на 3D-схемі. */
+  arrange?: Arrange
+  contourFlip?: boolean
   termDays: number
   vat: boolean
-  walls: { params: WallParams; overrides: Overrides }[]
+  walls: { params: WallParams; overrides: Overrides; dir?: Dir | null; at?: number }[]
   prices: Catalog
 }
 

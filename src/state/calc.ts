@@ -10,6 +10,7 @@ import {
   type Pick,
   type WallParams,
 } from '@/domain/scaffold'
+import type { Arrange, Dir } from '@/domain/arrange3d'
 import type { SceneId } from '@/lab/scenes'
 import { CATALOG } from '@/mock/catalog'
 import { SAVED, type SavedCalc } from '@/mock/saved'
@@ -22,6 +23,12 @@ export interface Wall {
   id: string
   params: WallParams
   overrides: Overrides
+  /** Напрям на плані «Свій контур»; null — на план не поставлена. */
+  dir: Dir | null
+  /** Черга на плані: номер стіни в розрахунку від неї не залежить. */
+  at: number
+  /** Стіну створила лінія на плані: «Прибрати останню» видаляє її з розрахунку. */
+  drawn?: boolean
 }
 
 /** Одна ходка: доставка на об'єкт або вивіз назад. `price` — грн за рейс. */
@@ -60,6 +67,10 @@ export interface Calculation {
   object: string
   walls: Wall[]
   activeWallId: string
+  /** Як стіни стоять на 3D-схемі. На кількість і гроші не впливає. */
+  arrange: Arrange
+  /** «Свій контур»: ліси з іншого боку стін. */
+  contourFlip: boolean
   /** Застава, яку поставив менеджер, грн; null — розрахункова. */
   deposit: number | null
   delivery: Delivery
@@ -93,8 +104,14 @@ export function newWall(p: Partial<WallParams> = {}, overrides: Overrides = {}):
       ...p,
     },
     overrides,
+    dir: null,
+    at: 0,
   }
 }
+
+/** Стіни на плані в порядку ланцюжка. */
+export const contourChain = (walls: Wall[]) => walls.filter((w) => w.dir != null && w.params.length != null).sort((a, b) => a.at - b.at)
+const nextAt = (walls: Wall[]) => Math.max(0, ...walls.filter((w) => w.dir != null).map((w) => w.at)) + 1
 
 export function newCalc(prices: Catalog, walls: Wall[] = [newWall()], counterpartyId: string | null = null, object = ''): Calculation {
   const cp = cpById(counterpartyId)
@@ -105,6 +122,8 @@ export function newCalc(prices: Catalog, walls: Wall[] = [newWall()], counterpar
     object,
     walls,
     activeWallId: walls[0].id,
+    arrange: 'one',
+    contourFlip: false,
     deposit: null,
     delivery: NO_DELIVERY,
     termDays: 30,
@@ -116,7 +135,7 @@ export function newCalc(prices: Catalog, walls: Wall[] = [newWall()], counterpar
 }
 
 export function fromSaved(s: SavedCalc): Calculation {
-  const walls = s.walls.map((w) => newWall(w.params, w.overrides))
+  const walls = s.walls.map((w): Wall => ({ ...newWall(w.params, w.overrides), dir: w.dir ?? null, at: w.at ?? 0 }))
   return {
     savedId: s.id,
     counterpartyId: s.counterpartyId,
@@ -124,6 +143,8 @@ export function fromSaved(s: SavedCalc): Calculation {
     object: s.object,
     walls,
     activeWallId: walls[0].id,
+    arrange: s.arrange ?? 'one',
+    contourFlip: s.contourFlip ?? false,
     deposit: s.deposit ?? null,
     delivery: s.delivery ?? NO_DELIVERY,
     termDays: s.termDays,
@@ -142,11 +163,13 @@ export function toSaved(c: Calculation, id: string, savedAt: string): SavedCalc 
     object: c.object,
     savedAt,
     manager: c.manager,
+    arrange: c.arrange,
+    contourFlip: c.contourFlip,
     deposit: c.deposit,
     delivery: c.delivery,
     termDays: c.termDays,
     vat: c.vat,
-    walls: c.walls.map((w) => ({ params: w.params, overrides: w.overrides })),
+    walls: c.walls.map((w) => ({ params: w.params, overrides: w.overrides, dir: w.dir, at: w.at })),
     prices: c.prices,
   }
 }
@@ -208,6 +231,18 @@ export function buildScene(id: SceneId): AppInit {
       )
     case 'saved':
       return base(newCalc(CATALOG), { view: 'saved' })
+    case 'view3d':
+      return base(newCalc(CATALOG, [newWall({ height: 8, length: 12, levels: 2 })], 'cp-1', 'фасад корпусу 2'))
+    case 'view3d-rect': {
+      const long = { height: 8, length: 18, levels: 2 }
+      const short = { height: 8, length: 12, levels: 1 }
+      return base({ ...newCalc(CATALOG, [long, short, long, short].map((x) => newWall(x)), 'cp-1', 'склад, чотири фасади'), arrange: 'rect' })
+    }
+    case 'view3d-contour': {
+      const sides: [Dir, number][] = [[0, 18], [1, 6], [2, 9], [1, 6], [2, 9], [3, 12]]
+      const walls = sides.map(([dir, length], at): Wall => ({ ...newWall({ height: 8, length }), dir, at }))
+      return base({ ...newCalc(CATALOG, walls, 'cp-1', 'корпус Г-подібний'), arrange: 'contour' })
+    }
     case 'kp':
       return base(
         newCalc(
@@ -251,6 +286,15 @@ export type Action =
   | { type: 'saved'; id: string; savedAt: string }
   | { type: 'select-wall'; id: string }
   | { type: 'add-wall' }
+  /** Додати навпроти такі самі стіни: копії стін за номерами від 0. */
+  | { type: 'copy-walls'; from: number[] }
+  | { type: 'arrange'; value: Arrange }
+  /** Поставити наявну стіну на план або повернути її. */
+  | { type: 'contour-place'; id: string; dir: Dir }
+  /** Лінія на плані: заповнює першу стіну без довжини або додає нову. */
+  | { type: 'contour-draw'; dir: Dir; length: number; height: number | null }
+  | { type: 'contour-undo' }
+  | { type: 'contour-flip' }
   | { type: 'remove-wall'; id: string }
   /**
    * Зміна параметрів стіни. `reset` скидає правки за правилом Б2:
@@ -302,6 +346,32 @@ export function reducer(s: Calculation, a: Action): Calculation {
       const w = newWall()
       return { ...s, walls: [...s.walls, w], activeWallId: w.id }
     }
+    case 'copy-walls':
+      return { ...s, walls: [...s.walls, ...a.from.map((i) => newWall(s.walls[i].params, { ...s.walls[i].overrides }))] }
+    case 'arrange':
+      return { ...s, arrange: a.value }
+    case 'contour-place':
+      return { ...mapWall(s, a.id, (w) => ({ ...w, dir: a.dir, at: w.dir == null ? nextAt(s.walls) : w.at })), activeWallId: a.id }
+    case 'contour-draw': {
+      const blank = s.walls.find((w) => w.params.length == null)
+      if (blank)
+        return {
+          ...mapWall(s, blank.id, (w) => ({ ...w, params: { ...w.params, length: a.length, lengthPick: null, height: w.params.height ?? a.height }, overrides: {}, dir: a.dir, at: nextAt(s.walls), drawn: true })),
+          activeWallId: blank.id,
+        }
+      const w: Wall = { ...newWall({ length: a.length, height: a.height }), dir: a.dir, at: nextAt(s.walls), drawn: true }
+      return { ...s, walls: [...s.walls, w], activeWallId: w.id }
+    }
+    case 'contour-undo': {
+      const last = contourChain(s.walls).at(-1)
+      if (!last) return s
+      if (!last.drawn) return mapWall(s, last.id, (w) => ({ ...w, dir: null }))
+      const rest = s.walls.filter((w) => w.id !== last.id)
+      const walls = rest.length ? rest : [newWall()]
+      return { ...s, walls, activeWallId: s.activeWallId === last.id ? walls[walls.length - 1].id : s.activeWallId }
+    }
+    case 'contour-flip':
+      return { ...s, contourFlip: !s.contourFlip }
     case 'remove-wall': {
       if (s.walls.length < 2) return s
       const i = s.walls.findIndex((w) => w.id === a.id)
@@ -310,7 +380,7 @@ export function reducer(s: Calculation, a: Action): Calculation {
     }
     case 'params':
       return mapWall(s, a.id, (w) => ({
-        id: w.id,
+        ...w,
         params: { ...w.params, ...a.patch },
         overrides:
           a.reset === 'all'
