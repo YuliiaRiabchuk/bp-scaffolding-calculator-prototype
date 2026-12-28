@@ -125,8 +125,8 @@ export function kitQuantities(k: KitInput): Quantities {
   q.deck = k.levels * k.length
   q['deck-support'] = ((k.levels + k.levelsNoBoards) * k.length) / SECTION_L * 2
   q.jack = k.kind === 'nojacks' ? 0 : (wide + 1) * 2
-  q.anchor =
-    k.anchors && k.height >= 10 ? Math.floor(((k.height - 8) / 2) * Math.floor(wide / 2)) : 0
+  // Правило менеджера замість формули таблиці: ряд кожні 4 м висоти, у ряду точка кожні 6 м і одна на краю.
+  q.anchor = k.anchors ? Math.floor(k.height / 4) * (Math.ceil(k.length / 6) + 1) : 0
   return q
 }
 

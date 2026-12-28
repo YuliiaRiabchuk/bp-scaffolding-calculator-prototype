@@ -5,6 +5,9 @@ import { CATALOG } from '../src/mock/catalog.ts'
 
 const close = (a: number, b: number, eps = 0.005) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`)
 
+/** Кріплень на 10 × 57 за формулою таблиці. Калькулятор рахує за правилом менеджера, 22; гроші звіряємо з таблицею на її 9. */
+const T = { anchor: 9 }
+
 const wall = (p: Partial<WallParams>): WallParams => ({
   height: 10,
   length: 57,
@@ -27,9 +30,9 @@ test('сцена 1: контрольний приклад 10 × 57, 2 рівні
     deck: 114,
     'deck-support': 76,
     jack: 40,
-    anchor: 9,
+    anchor: 22,
   })
-  const t = r.totals!
+  const t = computeWall(wall({}), T, CATALOG).totals!
   assert.equal(t.area, 570)
   close(t.purchase, 158219)
   close(t.rentDay, 659.25)
@@ -66,8 +69,8 @@ test('округлення: кратний розмір — один варіа�
 })
 
 test('сцена 3: без домкратів — зникають тільки домкрати', () => {
-  const full = computeWall(wall({}), {}, CATALOG)
-  const r = computeWall(wall({ kind: 'nojacks' }), {}, CATALOG)
+  const full = computeWall(wall({}), T, CATALOG)
+  const r = computeWall(wall({ kind: 'nojacks' }), T, CATALOG)
   assert.deepEqual(r.quantities, { ...full.quantities, jack: 0 })
   close(r.totals!.purchase, 150579)
   close(r.totals!.rentMonth, 16731)
@@ -75,7 +78,7 @@ test('сцена 3: без домкратів — зникають тільки 
 })
 
 test('таблиця за посиланням, як заповнена 11.12.2026: 8 × 12, настил на 3 рівнях', () => {
-  const t = computeWall(wall({ height: 8, length: 12, levels: 3 }), {}, CATALOG).totals!
+  const t = computeWall(wall({ height: 8, length: 12, levels: 3 }), { anchor: 0 }, CATALOG).totals!
   // Клітинки D13, C11, D11, E11, F11, D12, D9, F4, D18.
   close(t.purchase, 36598)
   close(t.rentDay, 152.49)
@@ -85,7 +88,7 @@ test('таблиця за посиланням, як заповнена 11.12.20
   close(t.ratePerM2Day, 1.3888, 0.0001)
   close(t.sale, 43917.6)
   close(t.deposit, 2880)
-  close(computeWall(wall({ height: 8, length: 12, levels: 3, kind: 'nojacks' }), {}, CATALOG).totals!.purchase, 34688)
+  close(computeWall(wall({ height: 8, length: 12, levels: 3, kind: 'nojacks' }), { anchor: 0 }, CATALOG).totals!.purchase, 34688)
 })
 
 test('оренда за термін КП: 30, 60, 90 діб дають суми таблиці, коротший термін — за добовою ціною', () => {
@@ -97,13 +100,13 @@ test('оренда за термін КП: 30, 60, 90 діб дають суми
 })
 
 test('сцена 4: ручна правка — 0 домкратів, +20 діагоналей', () => {
-  const r = computeWall(wall({}), { jack: 0, diagonal: 68 }, CATALOG)
+  const r = computeWall(wall({}), { ...T, jack: 0, diagonal: 68 }, CATALOG)
   close(r.totals!.purchase, 158219 - 40 * 191 + 20 * 241)
   close(r.totals!.weight, 4430.94 - 40 * 2.14 + 20 * 5.75)
 })
 
 test('склад: прибраний елемент не рахується, доданий з каталогу рахується', () => {
-  const r = computeWall(wall({}), { jack: null, 'base-plate': 40 }, CATALOG)
+  const r = computeWall(wall({}), { ...T, jack: null, 'base-plate': 40 }, CATALOG)
   close(r.totals!.purchase, 152979)
   close(r.totals!.weight, 4430.94 - 40 * 2.14 + 40)
   assert.equal(inKit('jack', { jack: null }), false)
@@ -130,7 +133,7 @@ test('сцена 6: 4 рівні на 6 м — помилка; 12 м без кр
 })
 
 test('ПДВ: суми таблиці з ПДВ, без ПДВ — поділені на 1,2', () => {
-  const t = computeWall(wall({}), {}, CATALOG).totals!
+  const t = computeWall(wall({}), T, CATALOG).totals!
   close(t.rentMonth * vatFactor(true), 17579.89)
   close(t.rentMonth * vatFactor(false), 14649.91)
 })
@@ -156,7 +159,7 @@ test('формули таблиці: кожна клітинка аркуша «
             boards * C24, // C37
             (((bare + boards) * C24) / 3) * 2, // C38
             (C24 / 3 + 1) * 2, // C40
-            yes ? (C23 >= 10 ? Math.trunc(((C23 - 8) / 2) * Math.trunc(C27 / 2)) : 0) : 0, // C41
+            yes ? Math.floor(C23 / 4) * (Math.ceil(C24 / 6) + 1) : 0, // правило менеджера замість C41
           ]
           const D13 = C.reduce((a, n, i) => a + n * price[i], 0)
           const p = wall({ height: C3, length: C4, levels: boards, levelsNoBoards: bare, anchors: yes })

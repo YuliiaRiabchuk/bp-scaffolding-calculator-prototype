@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { SCENES, SCENE_BY_ID } from './scenes'
+import { SCENE_BY_ID } from './scenes'
 import { VARIANTS, type Role } from './variants'
 
 /**
@@ -37,7 +37,7 @@ interface LabState extends ViewState {
 const LabContext = createContext<LabState | null>(null)
 
 /** Суфікс змінено разом із стартовим варіантом: збережений раніше вибір не перекриває D. */
-const STORAGE_KEY = 'bp-scaffold.lab.d'
+const STORAGE_KEY = 'bp-scaffold.lab.3d'
 const START_VARIANT = 'D'
 
 const isStep = (v: string | null): v is string => !!v && VARIANTS.some((x) => x.code === v)
@@ -70,7 +70,7 @@ function readStorage(): Partial<ViewState> {
 export function LabProvider({ children }: { children: ReactNode }) {
   const url = readUrl()
   const stored = readStorage()
-  const seedScene = SCENE_BY_ID.get(url.sceneId ?? stored.sceneId ?? '') ?? SCENES[0]
+  const seedScene = SCENE_BY_ID.get(url.sceneId ?? stored.sceneId ?? '') ?? SCENE_BY_ID.get('view3d')!
   const [view, setView] = useState<ViewState>({
     sceneId: seedScene.id,
     step: url.step ?? (isStep(stored.step ?? null) ? stored.step! : START_VARIANT),

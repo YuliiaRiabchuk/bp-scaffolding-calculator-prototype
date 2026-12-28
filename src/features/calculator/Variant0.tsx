@@ -26,14 +26,15 @@ export function Variant0() {
   )
 }
 
-export function KitHeader({ kitMode, setKitMode, hint, className, titleClassName }: { kitMode: 'wall' | 'all'; setKitMode: (m: 'wall' | 'all') => void; hint?: ReactNode; className?: string; titleClassName?: string }) {
+export function KitHeader({ kitMode, setKitMode, hint, className, titleClassName, tabs, hideMode }: { tabs?: ReactNode; hideMode?: boolean; kitMode: 'wall' | 'all'; setKitMode: (m: 'wall' | 'all') => void; hint?: ReactNode; className?: string; titleClassName?: string }) {
   const { calc } = useCalc()
   const many = calc.walls.length > 1
   const n = calc.walls.findIndex((w) => w.id === calc.activeWallId) + 1
   return (
     <div className={cn('flex shrink-0 items-center gap-3 px-5 pb-2 pt-5', className)}>
       <h2 className={cn('text-title font-semibold text-fg', titleClassName)}>Комплектація</h2>
-      {many && (
+      {tabs}
+      {many && !hideMode && (
         <SegmentedControl<'wall' | 'all'>
           size="sm"
           ariaLabel="Комплектація"
@@ -46,7 +47,7 @@ export function KitHeader({ kitMode, setKitMode, hint, className, titleClassName
         />
       )}
       <span className="ml-auto text-label text-muted-fg">
-        {many && kitMode === 'all' ? 'Сума по стінах, лише читання' : (hint ?? 'Кількість можна змінити: вага й гроші перерахуються')}
+        {many && !hideMode && kitMode === 'all' ? 'Сума по стінах, лише читання' : (hint ?? 'Кількість можна змінити: вага й гроші перерахуються')}
       </span>
     </div>
   )
