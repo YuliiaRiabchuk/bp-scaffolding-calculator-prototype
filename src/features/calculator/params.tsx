@@ -6,12 +6,11 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Callout } from '@/components/ui/callout'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { computeWall, maxLevels, rentFor, type Kind, type Pick, type RoundOptions } from '@/domain/scaffold'
+import { maxLevels, rentFor, type Kind, type Pick, type RoundOptions } from '@/domain/scaffold'
 import { money } from '@/lib/format'
 import type { Wall } from '@/state/calc'
 import { useCalc } from '@/state/calc-context'
 import { NumberField, RoundingPick, useResetGuard } from './parts'
-import { useVatFactor } from './vat'
 
 /* ─── Таби стін ────────────────────────────────────────────────────── */
 
@@ -168,14 +167,11 @@ export function ParamsForm({
 }) {
   const { calc, dispatch, results } = useCalc()
   const { guard, dialog } = useResetGuard()
-  const k = useVatFactor()
   const idx = calc.walls.findIndex((w) => w.id === calc.activeWallId)
   const wall = calc.walls[idx]
   const r = results[idx]
   const p = wall.params
   const hasOv = Object.keys(wall.overrides).length > 0
-  const otherRent =
-    computeWall({ ...p, kind: p.kind === 'nojacks' ? 'standard' : 'nojacks' }, {}, calc.prices).totals?.rentMonth ?? null
   const row = layout === 'row'
 
   const roundingFor = (dim: 'height' | 'length') => {
@@ -264,13 +260,6 @@ export function ParamsForm({
           { value: 'nojacks', label: 'Без домкратів' },
         ]}
       />
-      <span className="text-label text-muted-fg">
-        {otherRent != null && (
-          <>
-            {p.kind === 'nojacks' ? 'З домкратами' : 'Без домкратів'}: <span className="tabular-nums text-fg-2">{money(otherRent * k)}</span> / міс.
-          </>
-        )}
-      </span>
     </div>
   )
   const warning = r.passportWarning && (

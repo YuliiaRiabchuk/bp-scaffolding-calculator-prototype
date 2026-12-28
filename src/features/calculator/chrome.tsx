@@ -36,16 +36,16 @@ export function HeaderActions({ kp = true, saved = true, saveBtn = true }: { kp?
         <BookOpen />
         Довідник цін
       </Button>
-      {saveBtn && (
-        <Button variant="secondary" onClick={save} data-testid="save">
-          <Save />
-          {calc.savedId ? 'Оновити' : 'Зберегти'}
-        </Button>
-      )}
       {kp && (
-        <Button onClick={() => setKpOpen(true)} data-testid="kp-open">
+        <Button variant="secondary" onClick={() => setKpOpen(true)} data-testid="kp-open">
           <FileText />
           КП
+        </Button>
+      )}
+      {saveBtn && (
+        <Button onClick={save} data-testid="save">
+          <Save />
+          {calc.savedId ? 'Оновити' : 'Зберегти'}
         </Button>
       )}
     </div>
