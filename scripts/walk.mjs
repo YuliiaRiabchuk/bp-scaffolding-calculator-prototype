@@ -91,11 +91,11 @@ const hscroll = () =>
 /* ─── Драйвери: де у варіанті що лежить ────────────────────────────── */
 
 const ROUND_CLICKS = {
-  '0': ['[data-testid="length-up"]'],
-  A: ['[data-testid="length-round"]', '[data-testid="length-up"]'],
-  B: ['[data-testid="step-2"]', '[data-testid="length-up"]'],
-  C: ['[data-testid="length-up"]'],
-  D: ['[data-testid="length-up"]'],
+  '0': ['[data-testid="length-down"]'],
+  A: ['[data-testid="length-round"]', '[data-testid="length-down"]'],
+  B: ['[data-testid="step-2"]', '[data-testid="length-down"]'],
+  C: ['[data-testid="length-down"]'],
+  D: ['[data-testid="length-down"]'],
 }
 const BEFORE_EDIT = { B: ['[data-testid="step-3"]', '[data-testid="edit-kit"]'] }
 
@@ -107,17 +107,17 @@ const RENT = (s) => async () => {
 }
 
 const SCENES = [
-  ['1', 'control', async () => (await RENT('17 580 грн')()) && (await text('[data-testid="deposit"]')) === '17 100 грн'],
+  ['1', 'control', async () => (await RENT('17 804 грн')()) && (await text('[data-testid="deposit"]')) === '17 100 грн'],
   [
     '2',
     'rounding',
     async (v) => {
-      if (!(await RENT('9 724 грн')())) return false
+      if (!(await RENT('10 776 грн')())) return false
       for (const s of ROUND_CLICKS[v]) await click(s)
-      return RENT('10 500 грн')()
+      return RENT('9 965 грн')()
     },
   ],
-  ['3', 'nojacks', RENT('16 731 грн')],
+  ['3', 'nojacks', RENT('16 955 грн')],
   [
     '4',
     'manual',
@@ -125,10 +125,10 @@ const SCENES = [
       for (const s of BEFORE_EDIT[v] ?? []) await click(s)
       await setQty('jack', 0)
       await setQty('diagonal', 68)
-      // (158 219 − 40 × 191 + 20 × 241) / 9 = 17 267
-      if (!(await RENT('17 267 грн')())) return false
+      // (160 234 − 40 × 191 + 20 × 241) / 9 = 17 490
+      if (!(await RENT('17 490 грн')())) return false
       await click('[data-element="jack"] button[aria-label^="Повернути"]')
-      return RENT('18 115 грн')()
+      return RENT('18 339 грн')()
     },
   ],
   [
@@ -158,7 +158,7 @@ const SCENES = [
       await click('[data-testid="saved-row"]')
       if (!(await exists('[data-testid="stale-prices"]'))) return false
       await click('[data-testid="reprice"]')
-      return RENT('17 580 грн')()
+      return RENT('17 804 грн')()
     },
   ],
   [
@@ -194,7 +194,7 @@ const SCENES = [
     },
     'director',
   ],
-  ['10', 'edge-big', async () => (await RENT('91 997 грн')()) && !(await hscroll())],
+  ['10', 'edge-big', async () => (await RENT('90 740 грн')()) && !(await hscroll())],
 ]
 
 /* ─── Прогін ───────────────────────────────────────────────────────── */
@@ -240,7 +240,7 @@ for (const v of VARIANTS) {
   await page.keyboard.type('2')
   keys += 2
   await sleep(150)
-  row.m.toRent = (await RENT('17 580 грн')()) ? `${clicks} + ${keys}` : '—'
+  row.m.toRent = (await RENT('17 804 грн')()) ? `${clicks} + ${keys}` : '—'
 
   // Вимір 2: кліки до перемикання округлення.
   row.m.round = ROUND_CLICKS[v].length

@@ -37,6 +37,8 @@ export interface SceneData {
   /** Стіни складені в споруду: непрозорі, щоб задні ряди не просвічували. */
   building: boolean
   gap: { from: { x: number; z: number }; to: { x: number; z: number } } | null
+  /** Кадр для КП: без сітки на землі, схема на все поле. */
+  print?: boolean
 }
 
 /** Що під курсором: елемент (null — сама стіна) і чия це стіна. */
@@ -50,6 +52,8 @@ export interface ScaffoldScene {
   setFocus: (id: ElementId | null) => void
   setView: (v: ViewId) => void
   zoom: (factor: number) => void
+  /** Поточний вид картинкою PNG на прозорому тлі. */
+  capture: () => string
   dispose: () => void
 }
 
@@ -61,9 +65,10 @@ const DIR: Record<ViewId, Vector3> = {
 }
 const num = (n: number) => n.toLocaleString('uk-UA', { maximumFractionDigits: 2 })
 
-export function createScene(canvas: HTMLCanvasElement, onPick: (hit: Hit | null) => void): ScaffoldScene {
+/** `labelScale` збільшує підписи, коли кадр більший за місце, де його покажуть. */
+export function createScene(canvas: HTMLCanvasElement, onPick: (hit: Hit | null) => void, pixelRatio = Math.min(window.devicePixelRatio, 2), labelScale = 1): ScaffoldScene {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.setPixelRatio(pixelRatio)
   const scene = new Scene()
   const camera = new PerspectiveCamera(32, 1, 0.1, 2000)
   const controls = new OrbitControls(camera, canvas)
@@ -128,7 +133,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (hit: Hit | null)
           const v = new Vector3(x, y, z).sub(c)
           dist = Math.max(dist, v.dot(d) + Math.abs(v.dot(right)) / tx, v.dot(d) + Math.abs(v.dot(up)) / ty)
         }
-    camera.position.copy(c).addScaledVector(d, dist * (data.many ? 1.25 : 1.05))
+    camera.position.copy(c).addScaledVector(d, dist * (data.many && !data.print ? 1.25 : 1.05))
     controls.target.copy(c)
     controls.minDistance = 1.5
     controls.maxDistance = dist * 3
@@ -163,7 +168,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (hit: Hit | null)
 
   function sizeLabels() {
     const h = canvas.clientHeight || 1
-    const s = (20 / h) * 2 * Math.tan((camera.fov * Math.PI) / 360)
+    const s = ((20 * labelScale) / h) * 2 * Math.tan((camera.fov * Math.PI) / 360)
     for (const l of labels) l.sprite.scale.set(s * l.aspect, s, 1)
   }
 
@@ -267,7 +272,7 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (hit: Hit | null)
     clear()
     for (const w of d.walls) addWall(w, d.many, d.building)
     const box = bounds(d)
-    if (!box.isEmpty()) {
+    if (!box.isEmpty() && !d.print) {
       const s = box.getSize(new Vector3())
       const c = box.getCenter(new Vector3())
       const size = Math.ceil((Math.max(s.x, s.y, s.z) + 8) / 3) * 3
@@ -337,6 +342,10 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (hit: Hit | null)
       controls.update()
       render()
     },
+    capture: () => {
+      renderer.render(scene, camera)
+      return canvas.toDataURL('image/png')
+    },
     dispose: () => {
       alive = false
       cancelAnimationFrame(frame)
@@ -347,5 +356,25 @@ export function createScene(canvas: HTMLCanvasElement, onPick: (hit: Hit | null)
       clear()
       renderer.dispose()
     },
+  }
+}
+
+/** Схема картинкою для друку: сцена за межами екрана, один кадр і прибрати. Подвійна щільність. */
+export function snapshot(data: SceneData, width: number, height: number): string {
+  const host = document.createElement('div')
+  host.style.cssText = `position:fixed;left:-99999px;top:0;width:${width * 2}px;height:${height * 2}px`
+  const canvas = document.createElement('canvas')
+  canvas.style.cssText = 'width:100%;height:100%'
+  host.append(canvas)
+  document.body.append(host)
+  let scene: ScaffoldScene | null = null
+  try {
+    scene = createScene(canvas, () => {}, 1, 2)
+    scene.setData(data)
+    return scene.capture()
+  } finally {
+    scene?.dispose()
+    canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
+    host.remove()
   }
 }

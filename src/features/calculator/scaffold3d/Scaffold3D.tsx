@@ -1,18 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Maximize2, Minus, Plus, Scan } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { amount } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { ELEMENT_ORDER, EXTRA_ORDER, type ElementId } from '@/domain/scaffold'
-import { layout } from '@/domain/layout3d'
-import { contourPlaces, rectPlaces, rowPlaces, type Arrange } from '@/domain/arrange3d'
-import { contourChain } from '@/state/calc'
+import { ELEMENT_ORDER, type ElementId } from '@/domain/scaffold'
+import type { Arrange } from '@/domain/arrange3d'
 import { ContourPlan } from './ContourPlan'
 import { useCalc } from '@/state/calc-context'
-import { ELEMENT_COLOR } from './colors'
-import type { ScaffoldScene, SceneData, SceneWall, ViewId } from './scene'
+import { ElementsTable } from './ElementsTable'
+import { useSceneData } from './scene-data'
+import type { ScaffoldScene, ViewId } from './scene'
 
 /** 3D-схема стіни або всіх стін. Three.js вантажиться, лише коли схему відкрили. */
 export function Scaffold3D() {
@@ -36,55 +35,10 @@ export function Scaffold3D() {
 const list = (n: number[]) => (n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} і ${n[n.length - 1]}`)
 const metres = (n: number) => n.toLocaleString('uk-UA', { maximumFractionDigits: 2 })
 
-/** Стіни для схеми за вибраною розстановкою і що з ними не так. */
-function useSceneData() {
-  const { calc, results } = useCalc()
-  const { walls, activeWallId, arrange, contourFlip } = calc
-  return useMemo(() => {
-    const chain = arrange === 'contour' ? contourChain(walls) : []
-    const contour = arrange === 'contour' ? contourPlaces(chain.map((w, i) => ({ wallLength: w.params.length!, length: results[walls.indexOf(chain[i])].length ?? w.params.length!, dir: w.dir! })), contourFlip) : null
-    const ready: { n: number; wall: Omit<SceneWall, 'place'> }[] = []
-    const skipped: number[] = []
-    walls.forEach((w, i) => {
-      if (arrange === 'one' && w.id !== activeWallId) return
-      if (contour && !chain.includes(w)) return
-      const r = results[i]
-      if (!r.quantities || !r.base || r.height == null || r.length == null) return void skipped.push(i + 1)
-      const k = { height: r.height, length: r.length, levels: w.params.levels, levelsNoBoards: w.params.levelsNoBoards }
-      ready.push({
-        n: i + 1,
-        wall: {
-          id: w.id,
-          // У контурі стін багато: повний підпис лише у вибраної, решта — номери.
-          label: contour && chain.length > 4 && w.id !== activeWallId ? `${i + 1}` : `Стіна ${i + 1}: ${r.height} × ${r.length} м`,
-          active: w.id === activeWallId,
-          height: r.height,
-          length: r.length,
-          wallHeight: w.params.height!,
-          wallLength: w.params.length!,
-          items: layout(k, r.base, r.quantities),
-        },
-      })
-    })
-    const sizes = ready.map((x) => x.wall)
-    // Стіна без розмірів ламає порядок кутів, тому прямокутник чекає на всі чотири.
-    const rect = arrange === 'rect' && !skipped.some((n) => n <= 4) ? rectPlaces(sizes) : null
-    const places = contour ? sizes.map((w) => contour.places[chain.findIndex((c) => c.id === w.id)]) : rect ? rect.places : rowPlaces(sizes)
-    const data: SceneData = {
-      walls: sizes.map((w, i) => ({ ...w, place: places[i] })),
-      many: arrange !== 'one' && walls.length > 1,
-      building: (rect ?? contour) != null && sizes.length > 1,
-      gap: rect?.gap ?? null,
-    }
-    const offPlan = contour ? walls.flatMap((w, i) => (chain.includes(w) ? [] : [i + 1])) : []
-    return { data, skipped, rect, contour, offPlan }
-  }, [walls, results, activeWallId, arrange, contourFlip])
-}
-
 function Viewer({ onFull, plan, setPlan }: { onFull?: () => void; plan: boolean; setPlan: (v: boolean) => void }) {
   const { calc, results, dispatch } = useCalc()
   const { arrange } = calc
-  const { data, skipped, rect, contour, offPlan } = useSceneData()
+  const { data, skipped, rect, contour, offPlan } = useSceneData(arrange)
   const showPlan = arrange === 'contour' && plan
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<ScaffoldScene | null>(null)
@@ -130,7 +84,6 @@ function Viewer({ onFull, plan, setPlan }: { onFull?: () => void; plan: boolean;
   const sum = (id: ElementId, part: 'placed' | 'missing') => data.walls.reduce((n, w) => n + w.items[id][part].length, 0)
   const over = (id: ElementId) => data.walls.reduce((n, w) => n + w.items[id].unplaced, 0)
   const rows = ELEMENT_ORDER.filter((id) => sum(id, 'placed') + sum(id, 'missing') > 0)
-  const extras = EXTRA_ORDER.filter((id) => calc.walls.some((w, i) => data.walls.some((x) => x.id === w.id) && (results[i].quantities?.[id] ?? 0) > 0))
   const name = (id: ElementId) => calc.prices.items[id].name
   const empty = data.walls.length === 0
   const levels = calc.walls.some((w, i) => (arrange !== 'one' || w.id === calc.activeWallId) && results[i].levelsError)
@@ -221,45 +174,23 @@ function Viewer({ onFull, plan, setPlan }: { onFull?: () => void; plan: boolean;
         </div>
       </div>
       {!empty && !showPlan && (
-        <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-border px-3 py-2">
-          {data.many && <p className="px-1.5 pb-1 text-label text-muted-fg">Сума по стінах. Клік по стіні на схемі відкриває її параметри</p>}
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-x-3" aria-label="Елементи на схемі">
-            {rows.map((id) => (
-              <li key={id}>
-                <button
-                  type="button"
-                  aria-pressed={focus === id}
-                  onClick={() => setFocus(focus === id ? null : id)}
-                  className={cn(
-                    'flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-left text-label outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-fg',
-                    focus === id && 'bg-accent-soft text-accent-fg hover:bg-accent-soft-hover',
-                  )}
-                  data-testid={`3d-${id}`}
-                >
-                  <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: ELEMENT_COLOR[id] }} aria-hidden />
-                  <span className="min-w-0 flex-1 truncate" title={name(id)}>
-                    {name(id)}
-                  </span>
-                  <span className="tabular-nums font-medium">{amount(sum(id, 'placed'))}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+        <div className="max-h-[45%] shrink-0 overflow-auto border-t border-border pb-2">
+          {data.many && <p className="px-2.5 py-1.5 text-label text-muted-fg">Сума по стінах. Клік по стіні на схемі відкриває її параметри</p>}
+          <ElementsTable walls={data.walls} focus={focus} onFocus={setFocus} />
           {rows.filter((id) => sum(id, 'missing') > 0).map((id) => (
-            <p key={id} className="px-1.5 pt-1 text-label text-danger-fg">
+            <p key={id} className="px-2.5 pt-1.5 text-label text-danger-fg">
               {name(id)}: бракує {amount(sum(id, 'missing'))} шт., місця на схемі червоні
             </p>
           ))}
           {rows.filter((id) => over(id) > 0).map((id) => (
-            <p key={id} className="px-1.5 pt-1 text-label text-warning-fg">
+            <p key={id} className="px-2.5 pt-1.5 text-label text-warning-fg">
               {name(id)}: {amount(over(id))} шт. понад розрахунок, на схемі не показані
             </p>
           ))}
-          {extras.length > 0 && <p className="px-1.5 pt-1 text-label text-muted-fg">Не показані на схемі: {extras.map((id) => calc.prices.items[id].name).join(', ')}</p>}
-          <p className="px-1.5 pt-1 text-label text-muted-fg">
+          <p className="px-2.5 pt-1.5 text-label text-muted-fg">
             {data.building && 'Кути між рядами порожні: кожна стіна порахована окремо. '}
             {contour != null && contour.inner > 0 && 'На внутрішніх кутах сусідні ряди заходять один на одного. '}
-            Форма елементів і місця кріплення приблизні, до креслень постачальника. Кількості з комплектації.
+            Форма елементів і висота кріплення приблизні. Кількості з комплектації.
           </p>
         </div>
       )}

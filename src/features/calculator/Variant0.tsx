@@ -26,7 +26,7 @@ export function Variant0() {
   )
 }
 
-export function KitHeader({ kitMode, setKitMode, hint, className, titleClassName, tabs, hideMode }: { tabs?: ReactNode; hideMode?: boolean; kitMode: 'wall' | 'all'; setKitMode: (m: 'wall' | 'all') => void; hint?: ReactNode; className?: string; titleClassName?: string }) {
+export function KitHeader({ kitMode, setKitMode, hint, allHint, className, titleClassName, tabs, hideMode }: { tabs?: ReactNode; hideMode?: boolean; kitMode: 'wall' | 'all'; setKitMode: (m: 'wall' | 'all') => void; hint?: ReactNode; /** Замість підказки про «Усі стіни». */ allHint?: ReactNode; className?: string; titleClassName?: string }) {
   const { calc } = useCalc()
   const many = calc.walls.length > 1
   const n = calc.walls.findIndex((w) => w.id === calc.activeWallId) + 1
@@ -47,7 +47,7 @@ export function KitHeader({ kitMode, setKitMode, hint, className, titleClassName
         />
       )}
       <span className="ml-auto text-label text-muted-fg">
-        {many && !hideMode && kitMode === 'all' ? 'Сума по стінах, лише читання' : (hint ?? 'Кількість можна змінити: вага й гроші перерахуються')}
+        {many && !hideMode && kitMode === 'all' ? (allHint || 'Сума по стінах: зміни діляться між ними') : (hint ?? 'Кількість можна змінити: вага й гроші перерахуються')}
       </span>
     </div>
   )

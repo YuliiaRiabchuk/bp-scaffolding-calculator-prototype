@@ -7,8 +7,9 @@
  * Осі: x — уздовж стіни, y — вгору, z — від стіни назовні. Метри.
  * Рама стоїть поперек стіни: внутрішня стійка z = 0, зовнішня z = FRAME_W.
  *
- * ПРИПУЩЕННЯ, чекають на схему складання від постачальника: шаховий порядок
- * хрестовин, висота горизонталей, з якого боку що кріпиться, сітка захватів.
+ * Шаховий порядок хрестовин і бік кріплення — за малюнком 1 паспорта
+ * хрестовинних риштувань 1,0 × 3,01 м. Креслень елементів не буде, тому висоти
+ * кріплення й сітка захватів приблизні.
  */
 import { ELEMENT_ORDER, SECTION_H, SECTION_L, type ElementId, type Quantities } from './scaffold.ts'
 
@@ -17,6 +18,9 @@ export const FRAME_W = 1
 export const WALL_GAP = 0.3
 /** На скільки домкрат піднімає нижню раму. Припущення. */
 export const JACK_H = 0.25
+
+/** Висота внутрішньої горизонталі від низу рами. Приблизна. */
+const INNER_H = 1.75
 
 export interface Spot {
   x: number
@@ -45,9 +49,9 @@ export function slots(k: LayoutInput): Record<ElementId, Spot[]> {
     for (let j = 0; j < wide; j++) {
       const x = j * SECTION_L
       if ((i + j) % 2 === 0) {
-        // Секція з хрестовиною зовні: горизонталь одна, з боку стіни.
+        // Секція з хрестовиною зовні: горизонталь одна, з боку стіни, під верхом рами.
         s.diagonal.push({ x, y, z: FRAME_W })
-        s.horizontal.push({ x, y: y + 1, z: 0 })
+        s.horizontal.push({ x, y: y + INNER_H, z: 0 })
       } else {
         // Секція без хрестовини: дві горизонталі зовні.
         spareDiagonals.push({ x, y, z: FRAME_W })
@@ -57,9 +61,9 @@ export function slots(k: LayoutInput): Record<ElementId, Spot[]> {
   }
   s.diagonal.push(...spareDiagonals)
 
-  // Настил іде згори вниз, рівні без дощок під ним.
+  // Настил іде з нижнього рівня вгору (менеджер, 29.12.2026), рівні без дощок над ним.
   for (let l = 0; l < Math.min(up, k.levels + k.levelsNoBoards); l++) {
-    const y = (up - l) * SECTION_H
+    const y = (l + 1) * SECTION_H
     for (let j = 0; j < wide; j++) s['deck-support'].push({ x: j * SECTION_L, y, z: 0.08 }, { x: j * SECTION_L, y, z: FRAME_W - 0.08 })
     if (l < k.levels) for (let m = 0; m < k.length; m++) s.deck.push({ x: m, y, z: 0 })
   }

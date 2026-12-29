@@ -17,9 +17,8 @@ import {
 } from '@/components/ui/dialog'
 import { CELL, FULL_BLEED, HEAD_CELL } from '@/components/crm-table'
 import {
-  inKit,
-  isExtra,
-  KIT_ORDER,
+  ELEMENT_ORDER,
+  type ElementId,
   rentFor,
   type Pick,
   type Quantities,
@@ -27,7 +26,7 @@ import {
   type Totals,
 } from '@/domain/scaffold'
 import { amount, kg, m2, money, parseNum, rate } from '@/lib/format'
-import { hasOverrides, type Action, type Wall } from '@/state/calc'
+import { hasOverrides, removedElements, type Action, type Wall } from '@/state/calc'
 import { useCalc } from '@/state/calc-context'
 
 /* ─── Поле числа ───────────────────────────────────────────────────── */
@@ -188,7 +187,7 @@ export function RoundingPick({
           { value: 'up', label: label('up', opts.up), testId: `${dim}-up` },
         ]}
       />
-      <span className="text-label text-muted-fg">Оренда на місяць; за замовчуванням менший, як у таблиці</span>
+      <span className="text-label text-muted-fg">Оренда на місяць; за замовчуванням {dim === 'height' ? 'менша висота' : 'більша довжина'}</span>
     </div>
   )
 }
@@ -353,7 +352,8 @@ function QtyStepper({
 export type QtyMode = 'input' | 'stepper' | 'readonly'
 
 /**
- * Склад активної стіни з правкою або сума по всіх стінах (лише читання).
+ * Склад активної стіни або сума по всіх стінах. Правиться однаково: у сумі нова
+ * кількість ділиться між стінами, кошик і каталог діють на всі стіни.
  * `qty` — як правиться кількість: інлайн-поле (0, C), −/+ (A), лише читання
  * (B, поки не ввімкнено «Редагувати склад»). `onAdd` (D) — склад можна міняти:
  * «+» на нижній межі останнього рядка відкриває каталог, кошик прибирає рядок.
@@ -378,7 +378,10 @@ export function KitTable({
 
   // Каталог знизу звужує таблицю: тримаємо «+» і щойно доданий рядок на видноті.
   const addRef = useRef<HTMLButtonElement>(null)
-  const inKitCount = KIT_ORDER.filter((id) => inKit(id, wall.overrides)).length
+  const removed = removedElements(calc.walls, results.map((x) => x.quantities != null), mode === 'wall' ? wall : undefined)
+  const inKitCount = ELEMENT_ORDER.length - removed.length
+  // Кількості по стінах на момент, коли почали правити рядок суми.
+  const before = useRef<number[]>([])
   useEffect(() => {
     if (addOpen) addRef.current?.scrollIntoView({ block: 'end' })
   }, [addOpen, inKitCount])
@@ -386,11 +389,12 @@ export function KitTable({
   let quantities: Quantities | null
   let base: Quantities | null
   if (mode === 'all') {
-    const list = results.map((x) => x.quantities).filter((q): q is Quantities => q != null)
-    quantities = list.length
-      ? (Object.fromEntries(KIT_ORDER.map((id) => [id, list.reduce((s, q) => s + (q[id] ?? 0), 0)])) as Quantities)
-      : null
-    base = quantities
+    const sum = (list: (Quantities | null)[]) => {
+      const known = list.filter((q): q is Quantities => q != null)
+      return known.length ? (Object.fromEntries(ELEMENT_ORDER.map((id) => [id, known.reduce((s, q) => s + q[id], 0)])) as Quantities) : null
+    }
+    quantities = sum(results.map((x) => x.quantities))
+    base = sum(results.map((x) => x.base))
   } else {
     quantities = r.quantities
     base = r.base
@@ -411,18 +415,23 @@ export function KitTable({
   let sumQty = 0
   let sumWeight = 0
   let sumPrice = 0
-  const rows = KIT_ORDER.filter((id) => (mode === 'all' ? calc.walls.some((w) => inKit(id, w.overrides)) : inKit(id, wall.overrides)))
+  const rows = ELEMENT_ORDER.filter((id) => !removed.includes(id))
   for (const id of rows) {
     const n = quantities[id] ?? 0
     sumQty += n
     sumWeight += n * calc.prices.items[id].weight
     sumPrice += n * calc.prices.items[id].price
   }
-  const custom = onAdd != null && mode === 'wall'
-  const inCard = onAdd != null
+  const custom = onAdd != null
+  const all = mode === 'all'
+  const setQty = (id: ElementId, value: number | null) =>
+    dispatch(all ? { type: 'override-all', element: id, value, from: before.current } : { type: 'override', id: wall.id, element: id, value })
+  const inCard = custom
 
   return (
     <table
+      // Стіна й сума — різні таблиці: поля не переносять чернетку й пропорцію одна в одну.
+      key={all ? 'all' : wall.id}
       className={cn(
         'w-full border-collapse',
         inCard
@@ -446,23 +455,25 @@ export function KitTable({
         {rows.map((id, i) => {
           const item = calc.prices.items[id]
           const q = quantities[id] ?? 0
-          const added = isExtra(id)
-          // У додаткового розрахункової кількості немає: -1 ніколи не збігається з введеним.
-          const baseQty = isExtra(id) ? -1 : base[id]
-          const changed = mode === 'wall' && !added && wall.overrides[id] != null
-          const editable = mode === 'wall' && qty !== 'readonly'
+          const baseQty = base[id]
+          const changed = all ? calc.walls.some((w, i) => results[i].base != null && w.overrides[id] !== undefined) : wall.overrides[id] != null
+          const editable = qty !== 'readonly'
           return (
             <tr key={id} data-element={id} className={cn(q === 0 && !changed && 'text-muted-fg', custom && i === rows.length - 1 && '[&>td]:pb-[18px]')}>
               <td className={cn(CELL, 'text-fg')}>
                 <span className="flex min-w-0 items-center gap-2">
                   <span className={cn('min-w-0', q === 0 && !changed && 'text-muted-fg')}>{item.name.replace(/(\d) (?=мм?(?:\s|$))/g, '$1\u00a0')}</span>
                   {changed && <Badge variant="warning">змінено</Badge>}
-                  {added && <Badge variant="accent">додано</Badge>}
                 </span>
               </td>
               <td className={cn(CELL, 'py-1 text-right')}>
                 {editable ? (
-                  <span className="inline-flex items-center justify-end gap-1">
+                  <span
+                    className="inline-flex items-center justify-end gap-1"
+                    onFocus={() => {
+                      before.current = results.map((x) => x.quantities?.[id] ?? 0)
+                    }}
+                  >
                     {changed && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -471,7 +482,7 @@ export function KitTable({
                             size="icon"
                             className="size-7"
                             aria-label={`Повернути розрахункове: ${baseQty}`}
-                            onClick={() => dispatch({ type: 'override', id: wall.id, element: id, value: null })}
+                            onClick={() => setQty(id, null)}
                           >
                             <RotateCcw />
                           </Button>
@@ -484,14 +495,14 @@ export function KitTable({
                         value={q}
                         base={baseQty}
                         name={item.name}
-                        onChange={(v) => dispatch({ type: 'override', id: wall.id, element: id, value: v })}
+                        onChange={(v) => setQty(id, v)}
                       />
                     ) : (
                       <QtyInput
                         value={q}
                         base={baseQty}
                         name={item.name}
-                        onChange={(v) => dispatch({ type: 'override', id: wall.id, element: id, value: v })}
+                        onChange={(v) => setQty(id, v)}
                       />
                     )}
                   </span>
@@ -510,8 +521,8 @@ export function KitTable({
                     size="icon"
                     className="-mr-2 size-7 text-muted-fg hover:bg-danger-soft hover:text-danger-fg"
                     aria-label={`Прибрати комплектуюче: ${item.name}`}
-                    title="Прибрати комплектуюче"
-                    onClick={() => dispatch({ type: 'kit-remove', id: wall.id, element: id })}
+                    title={all ? 'Прибрати комплектуюче з усіх стін' : 'Прибрати комплектуюче'}
+                    onClick={() => dispatch(all ? { type: 'kit-remove-all', element: id } : { type: 'kit-remove', id: wall.id, element: id })}
                   >
                     <Trash2 />
                   </Button>

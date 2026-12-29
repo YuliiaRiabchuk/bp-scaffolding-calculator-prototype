@@ -23,7 +23,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { toast } from '@/components/ui/toast'
-import { KIT_ORDER, inKit, type KitId } from '@/domain/scaffold'
+import type { ElementId } from '@/domain/scaffold'
+import { removedElements } from '@/state/calc'
 import { money } from '@/lib/format'
 import { KIT_CATEGORIES, KIT_META } from '@/mock/kit-catalog'
 import { useCalc } from '@/state/calc-context'
@@ -34,19 +35,20 @@ const notInPrototype = (what: string) => () => toast(what, 'У прототип�
 
 /**
  * Каталог комплектуючих: панель знизу, як `ComponentBuilderDrawer` у CRM у
- * режимі прямого додавання (форма оренди). Додана позиція зникає зі списку й
- * з'являється в таблиці; прибрана з таблиці — повертається сюди.
+ * режимі прямого додавання (форма оренди). Тут лежать прибрані зі складу
+ * елементи: додана позиція повертається в таблицю.
  */
-export function KitCatalogDrawer({ onClose }: { onClose: () => void }) {
-  const { calc, dispatch } = useCalc()
+/** `all` — позиція додається в усі стіни, а не в активну. */
+export function KitCatalogDrawer({ onClose, all = false }: { onClose: () => void; all?: boolean }) {
+  const { calc, dispatch, results } = useCalc()
   const wall = calc.walls.find((w) => w.id === calc.activeWallId)!
   const [q, setQ] = useState('')
   const [category, setCategory] = useState<number | null>(null)
   const [density, setDensity] = useState<Density>('comfortable')
   const [desc, setDesc] = useState(false)
-  const [picked, setPicked] = useState<KitId[]>([])
+  const [picked, setPicked] = useState<ElementId[]>([])
 
-  const free = useMemo(() => KIT_ORDER.filter((id) => !inKit(id, wall.overrides)), [wall.overrides])
+  const free = useMemo(() => removedElements(calc.walls, results.map((r) => r.quantities != null), all ? undefined : wall), [calc.walls, results, all, wall])
   const s = q.trim().toLowerCase()
   const list = free
     .map((id) => ({ ...calc.prices.items[id], ...KIT_META[id] }))
@@ -55,11 +57,11 @@ export function KitCatalogDrawer({ onClose }: { onClose: () => void }) {
   const selection = picked.filter((id) => free.includes(id))
   const allPicked = list.length > 0 && list.every((it) => selection.includes(it.id))
 
-  const add = (elements: KitId[]) => {
-    dispatch({ type: 'kit-add', id: wall.id, elements })
+  const add = (elements: ElementId[]) => {
+    dispatch(all ? { type: 'kit-add-all', elements } : { type: 'kit-add', id: wall.id, elements })
     setPicked(selection.filter((id) => !elements.includes(id)))
   }
-  const toggle = (id: KitId) => setPicked(selection.includes(id) ? selection.filter((x) => x !== id) : [...selection, id])
+  const toggle = (id: ElementId) => setPicked(selection.includes(id) ? selection.filter((x) => x !== id) : [...selection, id])
 
   const slot = document.getElementById('drawer-slot')
   if (!slot) return null

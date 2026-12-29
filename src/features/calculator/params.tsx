@@ -221,6 +221,7 @@ export function ParamsForm({
           label="Без дощок"
           value={p.levelsNoBoards}
           live
+          invalid={r.levelsError != null}
           testId="levels-no-boards"
           onCommit={(v) => dispatch({ type: 'params', id: wall.id, patch: { levelsNoBoards: v ?? 0 }, reset: 'levels' })}
         />
@@ -232,7 +233,7 @@ export function ParamsForm({
       ) : (
         r.height != null && (
           <p className="text-label text-muted-fg" data-testid="levels-max">
-            Висота {r.height} м: до {maxLevels(r.height)} рівнів
+            Висота {r.height} м: до {maxLevels(r.height)} рівнів разом, знизу вгору
           </p>
         )
       )}

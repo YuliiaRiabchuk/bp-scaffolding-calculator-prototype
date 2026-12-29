@@ -23,6 +23,7 @@ export interface SavedCalc {
   contourFlip?: boolean
   termDays: number
   vat: boolean
+  kpScheme?: boolean
   walls: { params: WallParams; overrides: Overrides; dir?: Dir | null; at?: number }[]
   prices: Catalog
 }
