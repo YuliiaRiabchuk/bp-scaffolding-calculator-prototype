@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeWall, distribute, inKit, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, rentForTerm, vatFactor, type WallParams } from '../src/domain/scaffold.ts'
+import { computeWall, distribute, shareTotal, inKit, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, rentForTerm, vatFactor, type WallParams } from '../src/domain/scaffold.ts'
 import { CATALOG } from '../src/mock/catalog.ts'
 
 const close = (a: number, b: number, eps = 0.005) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`)
@@ -194,4 +194,13 @@ test('усі стіни: нова сума ділиться між стінам�
   assert.deepEqual(distribute(0, [5, 7]), [0, 0])
   assert.deepEqual(distribute(5, [0, 0]), [3, 2])
   for (let n = 0; n < 200; n++) assert.equal(distribute(n, [40, 12, 7, 0, 3]).reduce((a, b) => a + b, 0), n)
+})
+
+test('нова сума не чіпає стін, де кількість поставили вручну', () => {
+  const w = (from: number, own: number | null = null) => ({ from, base: 6, own })
+  assert.deepEqual(shareTotal(68, [w(8), w(6), w(8), w(12, 12)]), [21, 15, 20, 12])
+  assert.deepEqual(shareTotal(56, [w(8), w(6), w(8), w(6)]), [16, 12, 16, 12])
+  assert.deepEqual(shareTotal(5, [w(8), w(12, 12)]), [0, 12])
+  assert.deepEqual(shareTotal(18, [w(0), w(0), w(12, 12)]), [3, 3, 12])
+  assert.deepEqual(shareTotal(40, [w(7, 7), w(12, 12)]), [7, 12])
 })

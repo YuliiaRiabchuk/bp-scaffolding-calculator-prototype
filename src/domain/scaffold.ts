@@ -147,6 +147,7 @@ export function applyOverrides(base: Quantities, o: Overrides): Quantities {
  * штуками: сума завжди дорівнює `total`. Де ваги нульові — порівну.
  */
 export function distribute(total: number, weights: number[]): number[] {
+  if (!weights.length) return []
   const sum = weights.reduce((a, b) => a + b, 0)
   const w = sum > 0 ? weights : weights.map(() => 1)
   const all = sum > 0 ? sum : w.length
@@ -156,6 +157,18 @@ export function distribute(total: number, weights: number[]): number[] {
   const left = total - out.reduce((a, b) => a + b, 0)
   for (let k = 0; k < left; k++) out[order[k % order.length].i]++
   return out
+}
+
+/**
+ * Нова сума на всі стіни. Стіна з `own` (кількість поставили в ній вручну)
+ * лишається як є, решту суми ділять інші стіни. Менше за ручні кількості сума
+ * не стає.
+ */
+export function shareTotal(total: number, walls: { from: number; base: number; own: number | null }[]): number[] {
+  const free = walls.filter((w) => w.own == null)
+  const left = Math.max(0, total - walls.reduce((n, w) => n + (w.own ?? 0), 0))
+  const parts = distribute(left, free.map((w) => (free.some((f) => f.from > 0) ? w.from : w.base)))
+  return walls.map((w) => w.own ?? parts[free.indexOf(w)])
 }
 
 /* ─── Перевірки ────────────────────────────────────────────────────── */

@@ -26,7 +26,7 @@ import {
   type Totals,
 } from '@/domain/scaffold'
 import { amount, kg, m2, money, parseNum, rate } from '@/lib/format'
-import { hasOverrides, removedElements, type Action, type Wall } from '@/state/calc'
+import { hasOverrides, ownQty, removedElements, type Action, type Wall } from '@/state/calc'
 import { useCalc } from '@/state/calc-context'
 
 /* ─── Поле числа ───────────────────────────────────────────────────── */
@@ -274,18 +274,25 @@ function QtyInput({
   name,
   onChange,
   narrow,
+  disabled,
 }: {
   value: number
   base: number
   name: string
   onChange: (v: number | null) => void
   narrow?: boolean
+  disabled?: boolean
 }) {
   const [draft, setDraft] = useState(String(value))
-  useEffect(() => setDraft((d) => (parseNum(d) === value ? d : String(value))), [value])
+  // Поки поле у фокусі, набране не підміняємо: сума могла впертися в ручні кількості.
+  const typing = useRef(false)
+  useEffect(() => {
+    if (!typing.current) setDraft((d) => (parseNum(d) === value ? d : String(value)))
+  }, [value])
   return (
     <Input
       aria-label={`Кількість: ${name}`}
+      disabled={disabled}
       inputMode="numeric"
       value={draft}
       className={cn('h-7 text-right tabular-nums', narrow ? 'w-14' : 'w-[4.5rem]')}
@@ -296,11 +303,13 @@ function QtyInput({
         onChange(n === base ? null : n)
       }}
       onBlur={() => {
-        if (parseNum(draft) == null) {
-          setDraft(String(value))
-        }
+        typing.current = false
+        if (parseNum(draft) !== value) setDraft(String(value))
       }}
-      onFocus={(e) => e.currentTarget.select()}
+      onFocus={(e) => {
+        typing.current = true
+        e.currentTarget.select()
+      }}
     />
   )
 }
@@ -311,11 +320,13 @@ function QtyStepper({
   base,
   name,
   onChange,
+  disabled,
 }: {
   value: number
   base: number
   name: string
   onChange: (v: number | null) => void
+  disabled?: boolean
 }) {
   const set = (n: number) => {
     const v = Math.max(0, n)
@@ -329,18 +340,19 @@ function QtyStepper({
         className="size-7"
         aria-label={`Менше: ${name}`}
         title="Shift — по 10"
-        disabled={value === 0}
+        disabled={disabled || value === 0}
         onClick={(e) => set(value - (e.shiftKey ? 10 : 1))}
       >
         <Minus />
       </Button>
-      <QtyInput value={value} base={base} name={name} onChange={onChange} narrow />
+      <QtyInput value={value} base={base} name={name} onChange={onChange} narrow disabled={disabled} />
       <Button
         variant="ghost"
         size="icon"
         className="size-7"
         aria-label={`Більше: ${name}`}
         title="Shift — по 10"
+        disabled={disabled}
         onClick={(e) => set(value + (e.shiftKey ? 10 : 1))}
       >
         <Plus />
@@ -353,7 +365,7 @@ export type QtyMode = 'input' | 'stepper' | 'readonly'
 
 /**
  * Склад активної стіни або сума по всіх стінах. Правиться однаково: у сумі нова
- * кількість ділиться між стінами, кошик і каталог діють на всі стіни.
+ * кількість ділиться між стінами, крім тих, де її поставили вручну; кошик і каталог діють на всі стіни.
  * `qty` — як правиться кількість: інлайн-поле (0, C), −/+ (A), лише читання
  * (B, поки не ввімкнено «Редагувати склад»). `onAdd` (D) — склад можна міняти:
  * «+» на нижній межі останнього рядка відкриває каталог, кошик прибирає рядок.
@@ -458,18 +470,26 @@ export function KitTable({
           const baseQty = base[id]
           const changed = all ? calc.walls.some((w, i) => results[i].base != null && w.overrides[id] !== undefined) : wall.overrides[id] != null
           const editable = qty !== 'readonly'
+          // Сума по стінах: де кількість поставили вручну, ділення її не чіпає.
+          const inSum = all ? calc.walls.filter((w, i) => results[i].base != null && w.overrides[id] !== null) : []
+          const own = inSum.filter((w) => ownQty(w, id) != null)
+          const locked = own.length > 0 && own.length === inSum.length
+          const ownNote = own.length
+            ? `Поставлено вручну: ${own.map((w) => `стіна ${calc.walls.indexOf(w) + 1} — ${ownQty(w, id)} шт`).join(', ')}. ${locked ? 'Змінюйте кількість у самій стіні.' : 'Зміна суми ділиться між іншими стінами.'}`
+            : undefined
           return (
             <tr key={id} data-element={id} className={cn(q === 0 && !changed && 'text-muted-fg', custom && i === rows.length - 1 && '[&>td]:pb-[18px]')}>
               <td className={cn(CELL, 'text-fg')}>
                 <span className="flex min-w-0 items-center gap-2">
                   <span className={cn('min-w-0', q === 0 && !changed && 'text-muted-fg')}>{item.name.replace(/(\d) (?=мм?(?:\s|$))/g, '$1\u00a0')}</span>
-                  {changed && <Badge variant="warning">змінено</Badge>}
+                  {changed && <Badge variant="warning" title={ownNote}>змінено</Badge>}
                 </span>
               </td>
               <td className={cn(CELL, 'py-1 text-right')}>
                 {editable ? (
                   <span
                     className="inline-flex items-center justify-end gap-1"
+                    title={ownNote}
                     onFocus={() => {
                       before.current = results.map((x) => x.quantities?.[id] ?? 0)
                     }}
@@ -493,14 +513,18 @@ export function KitTable({
                     {qty === 'stepper' ? (
                       <QtyStepper
                         value={q}
-                        base={baseQty}
+                        // Сума, рівна розрахунковій, — теж ділення, а не скидання ручних правок.
+                        base={all ? NaN : baseQty}
+                        disabled={locked}
                         name={item.name}
                         onChange={(v) => setQty(id, v)}
                       />
                     ) : (
                       <QtyInput
                         value={q}
-                        base={baseQty}
+                        // Сума, рівна розрахунковій, — теж ділення, а не скидання ручних правок.
+                        base={all ? NaN : baseQty}
+                        disabled={locked}
                         name={item.name}
                         onChange={(v) => setQty(id, v)}
                       />
