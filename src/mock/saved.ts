@@ -1,5 +1,5 @@
 import type { Arrange, Dir } from '@/domain/arrange3d'
-import type { Catalog, Overrides, WallParams } from '@/domain/scaffold'
+import type { Catalog, ElementId, Overrides, WallParams } from '@/domain/scaffold'
 import type { Delivery } from '@/state/calc'
 import { CATALOG } from './catalog'
 
@@ -23,7 +23,8 @@ export interface SavedCalc {
   contourFlip?: boolean
   termDays: number
   vat: boolean
-  walls: { params: WallParams; overrides: Overrides; dir?: Dir | null; at?: number }[]
+  kpScheme?: boolean
+  walls: { params: WallParams; overrides: Overrides; own?: ElementId[]; dir?: Dir | null; at?: number }[]
   prices: Catalog
 }
 

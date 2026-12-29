@@ -5,7 +5,7 @@
  *
  * Звідки розміри: крок 3 × 2 м, ширина 1,0 м, труба 42 мм — наша серія
  * «Варіант». Форма рами, розкосів і домкрата — за моделлю постачальника
- * (інша система, 0,75 м / 48 мм). Решта приблизна до креслень.
+ * (інша система, 0,75 м / 48 мм). Решта приблизна.
  */
 import { BoxGeometry, CylinderGeometry, Quaternion, Vector3, type BufferGeometry } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'

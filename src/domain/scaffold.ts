@@ -28,19 +28,8 @@ export const ELEMENT_ORDER: ElementId[] = [
   'anchor',
 ]
 
-/**
- * Комплектуючі поза стандартним складом: менеджер додає їх у стіну з каталогу.
- * Перелік і ціни — приклади, справжнього списку ще немає.
- */
-export type ExtraId = 'base-plate' | 'wheel' | 'diagonal-2' | 'horizontal-2' | 'deck-metal'
-export type KitId = ElementId | ExtraId
-
-export const EXTRA_ORDER: ExtraId[] = ['base-plate', 'wheel', 'diagonal-2', 'horizontal-2', 'deck-metal']
-export const KIT_ORDER: KitId[] = [...ELEMENT_ORDER, ...EXTRA_ORDER]
-export const isExtra = (id: KitId): id is ExtraId => (EXTRA_ORDER as KitId[]).includes(id)
-
 export interface CatalogItem {
-  id: KitId
+  id: ElementId
   name: string
   /** Закупівельна ціна, грн. */
   price: number
@@ -49,7 +38,7 @@ export interface CatalogItem {
 }
 
 export interface Catalog {
-  items: Record<KitId, CatalogItem>
+  items: Record<ElementId, CatalogItem>
   /** Окупність рамних лісів, місяців: за нею рахується доба. Місяць, 2 і 3 місяці додають 1, 2 і 3. */
   paybackMonths: number
   /** Націнка продажу, множник. */
@@ -73,11 +62,12 @@ export interface RoundOptions {
   up: number
   /** Розмір кратний секції: варіант один. */
   exact: boolean
-  /** Варіант за замовчуванням: менший, як у таблиці (`ЦІЛЕ(висота / 2) * 2`). */
+  /** Варіант за замовчуванням, коли підходять обидва. */
   preferred: Pick
 }
 
-export function roundOptions(actual: number, step: number): RoundOptions | null {
+/** Висота за замовчуванням менша, як у таблиці; довжина — більша (менеджер, 29.12.2026). */
+export function roundOptions(actual: number, step: number, preferred: Pick = 'down'): RoundOptions | null {
   if (!Number.isFinite(actual) || actual <= 0) return null
   const k = actual / step
   // Захист від 9.000000001 після вводу з комою.
@@ -86,7 +76,7 @@ export function roundOptions(actual: number, step: number): RoundOptions | null 
   const down = Math.floor(k) * step
   const up = Math.ceil(k) * step
   if (down === 0) return { down: null, up, exact: false, preferred: 'up' }
-  return { down, up, exact: false, preferred: 'down' }
+  return { down, up, exact: false, preferred }
 }
 
 export function pickSize(opts: RoundOptions, pick: Pick | null): number {
@@ -108,7 +98,7 @@ export interface KitInput {
   kind: Kind
 }
 
-export type Quantities = Record<ElementId, number> & Partial<Record<ExtraId, number>>
+export type Quantities = Record<ElementId, number>
 
 export function zeroQuantities(): Quantities {
   return Object.fromEntries(ELEMENT_ORDER.map((id) => [id, 0])) as Quantities
@@ -135,32 +125,64 @@ export const DEPENDS_ON_LEVELS: ElementId[] = ['deck', 'deck-support']
 export const DEPENDS_ON_ANCHORS: ElementId[] = ['anchor']
 
 /** Ручні правки складу: число — своя кількість, `null` — елемент прибрано з комплекту. */
-export type Overrides = Partial<Record<KitId, number | null>>
+export type Overrides = Partial<Record<ElementId, number | null>>
 
-/** Стандартний елемент у складі, поки його не прибрали; додатковий — коли його додали. */
-export function inKit(id: KitId, o: Overrides): boolean {
-  return isExtra(id) ? o[id] != null : o[id] !== null
+/** Елемент у складі, поки його не прибрали. */
+export function inKit(id: ElementId, o: Overrides): boolean {
+  return o[id] !== null
 }
 
 export function applyOverrides(base: Quantities, o: Overrides): Quantities {
   const q = { ...base }
-  for (const id of KIT_ORDER) {
+  for (const id of ELEMENT_ORDER) {
     const v = o[id]
     if (v != null) q[id] = v
-    else if (v === null && !isExtra(id)) q[id] = 0
+    else if (v === null) q[id] = 0
   }
   return q
 }
 
+/**
+ * Ділить загальну кількість між стінами пропорційно до `weights`, цілими
+ * штуками: сума завжди дорівнює `total`. Де ваги нульові — порівну.
+ */
+export function distribute(total: number, weights: number[]): number[] {
+  if (!weights.length) return []
+  const sum = weights.reduce((a, b) => a + b, 0)
+  const w = sum > 0 ? weights : weights.map(() => 1)
+  const all = sum > 0 ? sum : w.length
+  const exact = w.map((x) => (total * x) / all)
+  const out = exact.map(Math.floor)
+  const order = exact.map((x, i) => ({ i, rest: x - out[i] })).sort((a, b) => b.rest - a.rest || a.i - b.i)
+  const left = total - out.reduce((a, b) => a + b, 0)
+  for (let k = 0; k < left; k++) out[order[k % order.length].i]++
+  return out
+}
+
+/**
+ * Нова сума на всі стіни. Стіна з `own` (кількість поставили в ній вручну)
+ * лишається як є, решту суми ділять інші стіни. Менше за ручні кількості сума
+ * не стає.
+ */
+export function shareTotal(total: number, walls: { from: number; base: number; own: number | null }[]): number[] {
+  const free = walls.filter((w) => w.own == null)
+  const left = Math.max(0, total - walls.reduce((n, w) => n + (w.own ?? 0), 0))
+  const parts = distribute(left, free.map((w) => (free.some((f) => f.from > 0) ? w.from : w.base)))
+  return walls.map((w) => w.own ?? parts[free.indexOf(w)])
+}
+
 /* ─── Перевірки ────────────────────────────────────────────────────── */
 
-/** Рівнів настилу не більше, ніж секцій угору. */
+/** Рівнів, з настилом і без дощок разом, не більше, ніж секцій угору. */
 export const maxLevels = (height: number): number => Math.floor(height / SECTION_H)
 
-export function levelsError(height: number, levels: number): string | null {
+export function levelsError(height: number, levels: number, noBoards = 0): string | null {
   if (!Number.isInteger(levels) || levels < 0) return 'Рівнів настилу — ціле число від 0'
   if (levels > height / SECTION_H)
     return `На висоті ${height} м не більше ${maxLevels(height)} рівнів настилу`
+  if (!Number.isInteger(noBoards) || noBoards < 0) return 'Рівнів без дощок — ціле число від 0'
+  if (levels + noBoards > height / SECTION_H)
+    return `На висоті ${height} м не більше ${maxLevels(height)} рівнів разом: з настилом і без дощок`
   return null
 }
 
@@ -204,8 +226,8 @@ export function totals(q: Quantities, height: number, length: number, c: Catalog
   const area = height * length
   let weight = 0
   let purchase = 0
-  for (const id of KIT_ORDER) {
-    const n = q[id] ?? 0
+  for (const id of ELEMENT_ORDER) {
+    const n = q[id]
     weight += n * c.items[id].weight
     purchase += n * c.items[id].price
   }
@@ -248,7 +270,7 @@ export interface WallParams {
   /** Фактичні розміри, як ввів менеджер; null — поле порожнє. */
   height: number | null
   length: number | null
-  /** Вибір округлення; null — за замовчуванням (менший). */
+  /** Вибір округлення; null — за замовчуванням: висота менша, довжина більша. */
   heightPick: Pick | null
   lengthPick: Pick | null
   levels: number
@@ -271,10 +293,10 @@ export interface WallResult {
 
 export function computeWall(p: WallParams, overrides: Overrides, c: Catalog): WallResult {
   const heightOpts = p.height != null ? roundOptions(p.height, SECTION_H) : null
-  const lengthOpts = p.length != null ? roundOptions(p.length, SECTION_L) : null
+  const lengthOpts = p.length != null ? roundOptions(p.length, SECTION_L, 'up') : null
   const height = heightOpts ? pickSize(heightOpts, p.heightPick) : null
   const length = lengthOpts ? pickSize(lengthOpts, p.lengthPick) : null
-  const err = height != null ? levelsError(height, p.levels) : null
+  const err = height != null ? levelsError(height, p.levels, p.levelsNoBoards) : null
   const warn = p.height != null ? passportWarning(p.height, p.anchors) : false
   if (height == null || length == null || err) {
     return { heightOpts, lengthOpts, height, length, levelsError: err, passportWarning: warn, base: null, quantities: null, totals: null }

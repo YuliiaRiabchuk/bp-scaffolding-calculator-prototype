@@ -1,21 +1,24 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeft, BookOpen, FileText, List, Plus, Printer, Save, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Callout } from '@/components/ui/callout'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/toast'
 import { CELL, FULL_BLEED, HEAD_CELL } from '@/components/crm-table'
-import { isExtra, KIT_ORDER, rentForTerm, vatFactor, type Catalog, type KitId } from '@/domain/scaffold'
+import { ELEMENT_ORDER, rentForTerm, vatFactor, type Catalog, type ElementId } from '@/domain/scaffold'
 import { amount, m2, money, parseNum } from '@/lib/format'
 import { useLab } from '@/lab/lab-state'
 import type { SavedCalc } from '@/mock/saved'
 import { legCost, TODAY } from '@/state/calc'
 import { calcTotals, useCalc } from '@/state/calc-context'
 import { NumberField } from './parts'
+import { useSchemeImage } from './scaffold3d/SchemeImage'
 import { useVatFactor } from './vat'
 
 export const dateUa = (iso: string) => iso.split('-').reverse().join('.')
@@ -292,7 +295,7 @@ export function CatalogPage({ onBack }: { onBack: () => void }) {
   const { catalog, setCatalog } = useCalc()
   const { role } = useLab()
   const director = role === 'director'
-  const setItem = (id: KitId, patch: Partial<Catalog['items'][KitId]>) =>
+  const setItem = (id: ElementId, patch: Partial<Catalog['items'][ElementId]>) =>
     setCatalog({ ...catalog, items: { ...catalog.items, [id]: { ...catalog.items[id], ...patch } } })
   const param = (label: string, key: 'paybackMonths' | 'saleMarkup' | 'depositPer100', unit: string): ReactNode => (
     <div className="flex items-center gap-3 border-b border-border py-2">
@@ -325,17 +328,12 @@ export function CatalogPage({ onBack }: { onBack: () => void }) {
             </tr>
           </thead>
           <tbody>
-            {KIT_ORDER.map((id) => {
+            {ELEMENT_ORDER.map((id) => {
               const it = catalog.items[id]
               return (
                 <tr key={id} data-catalog={id}>
                   <td className={cn(CELL, 'text-fg')}>
                     {it.name}
-                    {isExtra(id) && (
-                      <Badge variant="outline" className="ml-2">
-                        приклад
-                      </Badge>
-                    )}
                   </td>
                   <td className={cn(CELL, 'py-1 text-right tabular-nums')}>
                     {director ? <PriceInput label={`Ціна: ${it.name}`} value={it.price} onCommit={(v) => setItem(id, { price: v })} /> : amount(it.price)}
@@ -374,7 +372,7 @@ export function CatalogPage({ onBack }: { onBack: () => void }) {
 export function KpControls({ className }: { className?: string }) {
   const { calc, dispatch } = useCalc()
   return (
-    <div className={cn('flex items-end gap-4', className)}>
+    <div className={cn('flex flex-wrap items-end gap-4', className)}>
       <NumberField
         label="Термін, діб"
         value={calc.termDays}
@@ -395,7 +393,19 @@ export function KpControls({ className }: { className?: string }) {
           ]}
         />
       </div>
-      <Button variant="secondary" className="ml-auto" onClick={() => window.print()} data-testid="kp-print">
+      <label className="flex h-8 cursor-pointer items-center gap-2 text-body text-fg" title="Схема всіх стін окремою сторінкою КП">
+        <Checkbox checked={calc.kpScheme} onCheckedChange={(v) => dispatch({ type: 'kp-scheme', value: v === true })} data-testid="kp-scheme" />
+        Додати 3D-схему
+      </label>
+      <Button
+        variant="secondary"
+        className="ml-auto"
+        onClick={() => {
+          if (document.querySelector('[data-scheme="loading"]')) toast('Схема ще готується', 'Надрукуйте за кілька секунд')
+          else window.print()
+        }}
+        data-testid="kp-print"
+      >
         <Printer />
         Друк / PDF
       </Button>
@@ -411,6 +421,63 @@ export function KpControls({ className }: { className?: string }) {
  */
 export function KpSheet() {
   const { calc, results } = useCalc()
+  const ready = results.some((r) => r.totals != null)
+  const withScheme = calc.kpScheme && ready
+  const scheme = useSchemeImage(withScheme)
+  return (
+    <>
+      <div className="flex flex-col gap-6">
+        <KpPage />
+        {withScheme && <SchemePage {...scheme} />}
+      </div>
+      {/* Друкується окрема копія в кінці сторінки: діалог з прокруткою обрізав би другий аркуш. */}
+      {createPortal(
+        <div data-print-root="" className="hidden" aria-hidden>
+          <style>{`@media print { @page { size: A4; margin: 0 } html, body { height: auto !important; overflow: visible !important; background: #fff !important } body > *:not([data-print-root]) { display: none !important } body > [data-print-root], body > [data-print-root] * { visibility: visible } body > [data-print-root] { display: block !important } [data-print-root] article { min-height: 0; margin: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact } [data-print-root] article + article { break-before: page } }`}</style>
+          <KpPage copy />
+          {withScheme && scheme.src && <SchemePage {...scheme} copy />}
+        </div>,
+        document.body,
+      )}
+    </>
+  )
+}
+
+const SHEET = 'mx-auto min-h-[1123px] w-[794px] shrink-0 bg-white px-12 py-10 font-sans text-[12px] leading-snug text-[#1c1917] shadow-sm ring-1 ring-border'
+
+/** Друга сторінка КП: схема всіх стін і їхні розміри. */
+function SchemePage({ src, failed, copy }: { src: string | null; failed: boolean; copy?: boolean }) {
+  const { calc, results } = useCalc()
+  const walls = calc.walls.map((_, i) => ({ i, r: results[i] })).filter((x) => x.r.totals != null)
+  return (
+    <article className={SHEET} data-testid={copy ? undefined : 'kp-scheme-page'} data-scheme={copy ? undefined : src ? 'ready' : failed ? 'failed' : 'loading'}>
+      <h2 className="border-b-2 border-[#1c1917] pb-3 text-[16px] font-bold">Схема риштування</h2>
+      <p className="mt-3 text-[12px]">
+        Для: {calc.client || '—'}
+        {calc.object ? `, ${calc.object}` : ''}
+      </p>
+      {src ? (
+        <img src={src} alt="Схема риштування" className="mt-4 h-[460px] w-[698px]" />
+      ) : (
+        <p className="mt-4 grid h-[460px] place-items-center text-[#57534e]">{failed ? 'Схема не відкрилась: у браузері вимкнена 3D-графіка. У друк вона не потрапить.' : 'Готую схему…'}</p>
+      )}
+      <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-1">
+        {walls.map(({ i, r }) => (
+          <li key={i}>
+            {calc.walls.length > 1 ? `Стіна ${i + 1}: ` : 'Розмір: '}
+            {r.height} × {r.length} м, {amount(r.totals!.area)} м²
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 text-[10.5px] text-[#57534e]">Схема орієнтовна, форма елементів спрощена.</p>
+    </article>
+  )
+}
+
+function KpPage({ copy }: { copy?: boolean }) {
+  const { calc, results } = useCalc()
+  // Копія для друку без позначок для перевірок: вони мають знаходити прев'ю.
+  const tid = (id: string) => (copy ? undefined : id)
   const k = vatFactor(calc.vat)
   const many = calc.walls.length > 1
   const rows = calc.walls
@@ -420,11 +487,9 @@ export function KpSheet() {
   const td = 'border border-[#1c1917] px-2 py-1.5 align-top'
   return (
     <article
-      data-print-sheet=""
-      data-testid="kp-sheet"
-      className="mx-auto min-h-[1123px] w-[794px] shrink-0 bg-white px-12 py-10 font-sans text-[12px] leading-snug text-[#1c1917] shadow-sm ring-1 ring-border"
+      data-testid={tid('kp-sheet')}
+      className={SHEET}
     >
-      <style>{`@media print { @page { size: A4; margin: 0 } body * { visibility: hidden } [data-print-sheet], [data-print-sheet] * { visibility: visible } [data-print-sheet] { position: fixed; inset: 0; box-shadow: none; outline: none } }`}</style>
       <header className="grid grid-cols-[auto_1fr_auto] items-start gap-6 border-b-2 border-[#1c1917] pb-4">
         <div className="leading-none">
           <div className="text-[26px] font-bold tracking-[0.06em]">БУДПРОКАТ</div>
@@ -464,7 +529,7 @@ export function KpSheet() {
             <th className={cn(td, 'text-right font-semibold')}>Площа, м²</th>
             <th className={cn(td, 'text-right font-semibold')}>Термін, діб</th>
             <th className={cn(td, 'text-right font-semibold')}>Ціна за добу</th>
-            <th className={cn(td, 'text-right font-semibold')} data-testid="kp-cost-head">
+            <th className={cn(td, 'text-right font-semibold')} data-testid={tid('kp-cost-head')}>
               Вартість, {calc.vat ? 'з ПДВ' : 'без ПДВ'}
             </th>
           </tr>
@@ -476,7 +541,7 @@ export function KpSheet() {
             const cost = day * calc.termDays
             rentSum += cost
             return (
-              <tr key={w.id} data-testid="kp-row">
+              <tr key={w.id} data-testid={tid('kp-row')}>
                 <td className={td}>
                   Оренда лісів рамних{many ? `, стіна ${i + 1}` : ''} — {r.height} × {r.length} м
                   {w.params.kind === 'nojacks' ? ', без домкратів' : ''}
@@ -496,7 +561,7 @@ export function KpSheet() {
           ).map(([name, leg]) => {
             const cost = calc.delivery.on ? legCost(leg) : 0
             return (
-              <tr key={name} data-testid="kp-delivery">
+              <tr key={name} data-testid={tid('kp-delivery')}>
                 <td className={td}>
                   {name}
                   {cost > 0 && calc.delivery.address && <div className="text-[10px] text-[#57534e]">{calc.delivery.address}</div>}
@@ -512,7 +577,7 @@ export function KpSheet() {
             <td className={td} colSpan={4}>
               Разом оренда
             </td>
-            <td className={cn(td, 'text-right tabular-nums')} data-testid="kp-rent-total">
+            <td className={cn(td, 'text-right tabular-nums')} data-testid={tid('kp-rent-total')}>
               {money(rentSum)}
             </td>
           </tr>
@@ -523,7 +588,7 @@ export function KpSheet() {
                 <div className="text-[10px] text-[#57534e]">Повертається при поверненні риштування</div>
               </td>
               <td className={td} colSpan={3} />
-              <td className={cn(td, 'text-right tabular-nums')} data-testid="kp-deposit">
+              <td className={cn(td, 'text-right tabular-nums')} data-testid={tid('kp-deposit')}>
                 {money(calc.deposit ?? r.totals!.deposit)}
               </td>
             </tr>

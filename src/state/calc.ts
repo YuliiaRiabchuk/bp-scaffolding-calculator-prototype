@@ -1,11 +1,13 @@
 import { cpById, cpLabel } from '@/mock/counterparties'
 import {
+  computeWall,
   DEPENDS_ON_ANCHORS,
   DEPENDS_ON_LEVELS,
-  isExtra,
+  ELEMENT_ORDER,
+  inKit,
+  shareTotal,
   type Catalog,
   type ElementId,
-  type KitId,
   type Overrides,
   type Pick,
   type WallParams,
@@ -23,6 +25,8 @@ export interface Wall {
   id: string
   params: WallParams
   overrides: Overrides
+  /** Елементи, кількість яких поставили саме в цій стіні: «Усі стіни» її не ділять. */
+  own: ElementId[]
   /** Напрям на плані «Свій контур»; null — на план не поставлена. */
   dir: Dir | null
   /** Черга на плані: номер стіни в розрахунку від неї не залежить. */
@@ -77,6 +81,8 @@ export interface Calculation {
   /** Термін для КП, діб (пропозиція). */
   termDays: number
   vat: boolean
+  /** Додати 3D-схему стін окремою сторінкою в КП. */
+  kpScheme: boolean
   manager: string
   savedAt: string | null
   /**
@@ -89,7 +95,7 @@ export interface Calculation {
 let seq = 1
 const wid = () => `w${seq++}`
 
-export function newWall(p: Partial<WallParams> = {}, overrides: Overrides = {}): Wall {
+export function newWall(p: Partial<WallParams> = {}, overrides: Overrides = {}, own = Object.keys(overrides) as ElementId[]): Wall {
   return {
     id: wid(),
     params: {
@@ -104,6 +110,7 @@ export function newWall(p: Partial<WallParams> = {}, overrides: Overrides = {}):
       ...p,
     },
     overrides,
+    own,
     dir: null,
     at: 0,
   }
@@ -128,6 +135,7 @@ export function newCalc(prices: Catalog, walls: Wall[] = [newWall()], counterpar
     delivery: NO_DELIVERY,
     termDays: 30,
     vat: true,
+    kpScheme: false,
     manager: 'Олена Коваль',
     savedAt: null,
     prices,
@@ -135,7 +143,7 @@ export function newCalc(prices: Catalog, walls: Wall[] = [newWall()], counterpar
 }
 
 export function fromSaved(s: SavedCalc): Calculation {
-  const walls = s.walls.map((w): Wall => ({ ...newWall(w.params, w.overrides), dir: w.dir ?? null, at: w.at ?? 0 }))
+  const walls = s.walls.map((w): Wall => ({ ...newWall(w.params, w.overrides, w.own), dir: w.dir ?? null, at: w.at ?? 0 }))
   return {
     savedId: s.id,
     counterpartyId: s.counterpartyId,
@@ -149,6 +157,7 @@ export function fromSaved(s: SavedCalc): Calculation {
     delivery: s.delivery ?? NO_DELIVERY,
     termDays: s.termDays,
     vat: s.vat,
+    kpScheme: s.kpScheme ?? false,
     manager: s.manager,
     savedAt: s.savedAt,
     prices: s.prices,
@@ -169,7 +178,8 @@ export function toSaved(c: Calculation, id: string, savedAt: string): SavedCalc 
     delivery: c.delivery,
     termDays: c.termDays,
     vat: c.vat,
-    walls: c.walls.map((w) => ({ params: w.params, overrides: w.overrides, dir: w.dir, at: w.at })),
+    kpScheme: c.kpScheme,
+    walls: c.walls.map((w) => ({ params: w.params, overrides: w.overrides, own: w.own, dir: w.dir, at: w.at })),
     prices: c.prices,
   }
 }
@@ -179,8 +189,8 @@ export function pricesDiffer(a: Catalog, b: Catalog): boolean {
   if (a === b) return false
   if (a.paybackMonths !== b.paybackMonths || a.saleMarkup !== b.saleMarkup || a.depositPer100 !== b.depositPer100) return true
   return Object.keys(a.items).some((k) => {
-    const x = a.items[k as KitId]
-    const y = b.items[k as KitId]
+    const x = a.items[k as ElementId]
+    const y = b.items[k as ElementId]
     return x.price !== y.price || x.weight !== y.weight
   })
 }
@@ -253,6 +263,11 @@ export function buildScene(id: SceneId): AppInit {
         ),
         { kpOpen: true },
       )
+    case 'kp-scheme':
+      return base(
+        { ...newCalc(CATALOG, [newWall({ height: 8, length: 18, levels: 2 }), newWall({ height: 8, length: 12, levels: 1 })], 'cp-1', 'фасад корпусу 2'), kpScheme: true },
+        { kpOpen: true },
+      )
     case 'catalog':
       return base(newCalc(CATALOG), { view: 'catalog' })
     case 'edge-big': {
@@ -282,6 +297,7 @@ export type Action =
   | { type: 'deposit'; value: number | null }
   | { type: 'delivery'; patch: Partial<Delivery> }
   | { type: 'vat'; value: boolean }
+  | { type: 'kp-scheme'; value: boolean }
   | { type: 'reprice'; prices: Catalog }
   | { type: 'saved'; id: string; savedAt: string }
   | { type: 'select-wall'; id: string }
@@ -304,11 +320,20 @@ export type Action =
   | { type: 'params'; id: string; patch: Partial<WallParams>; reset: 'all' | 'levels' | 'anchors' | 'none' }
   | { type: 'pick'; id: string; dim: 'height' | 'length'; pick: Pick }
   /** `value: null` — повернути розрахункову кількість. */
-  | { type: 'override'; id: string; element: KitId; value: number | null }
-  /** Каталог: стандартний елемент повертається з розрахунковою кількістю, додатковий — з 1 шт. */
-  | { type: 'kit-add'; id: string; elements: KitId[] }
-  | { type: 'kit-remove'; id: string; element: KitId }
+  | { type: 'override'; id: string; element: ElementId; value: number | null }
+  /** Каталог: прибраний елемент повертається з розрахунковою кількістю. */
+  | { type: 'kit-add'; id: string; elements: ElementId[] }
+  | { type: 'kit-remove'; id: string; element: ElementId }
   | { type: 'kit-reset'; id: string }
+  /**
+   * Те саме для «Усі стіни». Нова сума ділиться між стінами, де елемент є і
+   * його кількість не ставили вручну (`own`), пропорційно до `from` — кількостей по стінах до початку правки. Без `from`
+   * цифри, набрані по дорозі (4 замість 44), псували б пропорцію.
+   */
+  | { type: 'override-all'; element: ElementId; value: number | null; from: number[] }
+  | { type: 'kit-add-all'; elements: ElementId[] }
+  | { type: 'kit-remove-all'; element: ElementId }
+  | { type: 'kit-reset-all' }
 
 function dropKeys(o: Overrides, keys: ElementId[]): Overrides {
   const next = { ...o }
@@ -320,7 +345,14 @@ function mapWall(s: Calculation, id: string, f: (w: Wall) => Wall): Calculation 
   return { ...s, walls: s.walls.map((w) => (w.id === id ? f(w) : w)) }
 }
 
+/** Позначка «вручну» живе, поки живе сама правка: скинули правку — зникла й вона. */
 export function reducer(s: Calculation, a: Action): Calculation {
+  const next = reduce(s, a)
+  if (next.walls === s.walls) return next
+  return { ...next, walls: next.walls.map((w) => (w.own.every((id) => w.overrides[id] != null) ? w : { ...w, own: w.own.filter((id) => w.overrides[id] != null) })) }
+}
+
+function reduce(s: Calculation, a: Action): Calculation {
   switch (a.type) {
     case 'load':
       return a.calc
@@ -336,6 +368,8 @@ export function reducer(s: Calculation, a: Action): Calculation {
       return { ...s, termDays: a.value }
     case 'vat':
       return { ...s, vat: a.value }
+    case 'kp-scheme':
+      return { ...s, kpScheme: a.value }
     case 'reprice':
       return { ...s, prices: a.prices }
     case 'saved':
@@ -347,7 +381,7 @@ export function reducer(s: Calculation, a: Action): Calculation {
       return { ...s, walls: [...s.walls, w], activeWallId: w.id }
     }
     case 'copy-walls':
-      return { ...s, walls: [...s.walls, ...a.from.map((i) => newWall(s.walls[i].params, { ...s.walls[i].overrides }))] }
+      return { ...s, walls: [...s.walls, ...a.from.map((i) => newWall(s.walls[i].params, { ...s.walls[i].overrides }, s.walls[i].own))] }
     case 'arrange':
       return { ...s, arrange: a.value }
     case 'contour-place':
@@ -402,28 +436,54 @@ export function reducer(s: Calculation, a: Action): Calculation {
         const overrides = { ...w.overrides }
         if (a.value == null) delete overrides[a.element]
         else overrides[a.element] = a.value
-        return { ...w, overrides }
+        return { ...w, overrides, own: [...w.own.filter((id) => id !== a.element), a.element] }
       })
     case 'kit-add':
       return mapWall(s, a.id, (w) => {
         const overrides = { ...w.overrides }
-        for (const el of a.elements) {
-          if (isExtra(el)) overrides[el] = 1
-          else delete overrides[el]
-        }
+        for (const el of a.elements) delete overrides[el]
         return { ...w, overrides }
       })
     case 'kit-remove':
-      return mapWall(s, a.id, (w) => {
-        const overrides = { ...w.overrides }
-        if (isExtra(a.element)) delete overrides[a.element]
-        else overrides[a.element] = null
-        return { ...w, overrides }
-      })
+      return mapWall(s, a.id, (w) => ({ ...w, overrides: { ...w.overrides, [a.element]: null } }))
     case 'kit-reset':
       return mapWall(s, a.id, (w) => ({ ...w, overrides: {} }))
+    case 'override-all': {
+      const { element, value, from } = a
+      if (value == null) return { ...s, walls: s.walls.map((w) => ({ ...w, overrides: dropKeys(w.overrides, [element]) })) }
+      const bases = s.walls.map((w) => computeWall(w.params, w.overrides, s.prices).base)
+      const target = s.walls.flatMap((w, i) => (bases[i] && inKit(element, w.overrides) ? [i] : []))
+      const parts = shareTotal(
+        value,
+        target.map((i) => ({ from: from[i] ?? 0, base: bases[i]![element], own: ownQty(s.walls[i], element) })),
+      )
+      return {
+        ...s,
+        walls: s.walls.map((w, i) => {
+          const k = target.indexOf(i)
+          if (k < 0 || ownQty(w, element) != null) return w
+          const rest = dropKeys(w.overrides, [element])
+          return { ...w, overrides: parts[k] === bases[i]![element] ? rest : { ...rest, [element]: parts[k] } }
+        }),
+      }
+    }
+    case 'kit-add-all':
+      return { ...s, walls: s.walls.map((w) => ({ ...w, overrides: dropKeys(w.overrides, a.elements) })) }
+    case 'kit-remove-all':
+      return { ...s, walls: s.walls.map((w) => ({ ...w, overrides: { ...w.overrides, [a.element]: null } })) }
+    case 'kit-reset-all':
+      return { ...s, walls: s.walls.map((w) => ({ ...w, overrides: {} })) }
   }
 }
+
+/** Елементи, яких немає в складі: у стіні `wall` або, без неї, в жодній з порахованих стін. */
+export function removedElements(walls: Wall[], sized: boolean[], wall?: Wall): ElementId[] {
+  const scope = wall ? [wall] : walls.filter((_, i) => sized[i])
+  return ELEMENT_ORDER.filter((id) => scope.length > 0 && scope.every((w) => !inKit(id, w.overrides)))
+}
+
+/** Кількість, поставлена вручну саме в цій стіні; null — її немає. */
+export const ownQty = (w: Wall, id: ElementId): number | null => (w.own.includes(id) ? (w.overrides[id] ?? null) : null)
 
 export const hasOverrides = (w: Wall) => Object.keys(w.overrides).length > 0
 

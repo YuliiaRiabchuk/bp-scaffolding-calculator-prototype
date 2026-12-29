@@ -1319,3 +1319,34 @@ table:has(> colgroup[data-fixed]) {
 :root {
   --stage-spine-width: 2rem;
 }
+
+/* Смуга сум варіанта D (Summary.tsx): рядок показників і розгорнуті суми під ним. */
+.sumbar{position:relative}
+.sumbar-row{display:flex;align-items:center;gap:12px;padding:8px 12px}
+.sumbar-items{display:flex;flex:1 1 0;min-width:0}
+.sumbar-items>div{position:relative;flex:1 1 auto;padding:0 14px;border-left:1px solid var(--sumbar-line,rgb(128 128 128/.22))}
+.sumbar-items>div:first-child{padding-left:0;border-left:0}
+.sumbar-items .text-label{line-height:16px}
+.sumbar-items .h-7{height:20px;margin-top:2px;line-height:20px}
+.sumbar-items [data-testid=deposit-edit]{position:relative;height:20px;margin-top:0;margin-left:-6px;margin-right:-6px;gap:0}
+.sumbar-items [data-testid=deposit-edit] svg{position:absolute;left:54px;top:-16px}
+.sumbar-items [data-testid=deposit-input]{height:20px;margin-top:0;width:76px}
+.sumbar-items [data-testid=deposit-reset]{position:absolute;top:-2px;left:78px;margin:0;padding:0 4px;gap:0;font-size:0}
+.sumbar-btn{min-width:58px;text-align:right}
+.sumbar-pop{margin:0 12px;padding:12px 0;border-top:1px solid rgb(128 128 128/.22)}
+section:has(>.sumbar-open){overflow-y:auto;overscroll-behavior:contain}
+.sumbar-open~[data-testid=kit-card]{flex:0 0 auto}
+.sumbar-open~[data-testid=kit-card].flex-1{height:calc(100% - 68px)}
+.pop-h{margin-bottom:8px;letter-spacing:.04em}
+.pop-h .font-normal{letter-spacing:0}
+.sumbar-pop{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px}
+.pop-side{display:flex;flex-direction:column;gap:14px;padding-left:24px;border-left:1px solid rgb(128 128 128/.22)}
+.pop-side .pop-h{margin-bottom:4px}
+.pop-kv{display:flex;justify-content:space-between;gap:12px;line-height:24px;white-space:nowrap}
+@container (max-width:800px){.sumbar-items>.sumbar-area{display:none}}
+@container (max-width:540px){.sumbar-pop{grid-template-columns:minmax(0,1fr);gap:14px}.pop-side{padding-left:0;border-left:0}
+.sumbar-btn{display:none}
+.sumbar-items>div{padding:0 10px}
+.sumbar-items.has-del{display:grid;grid-template-columns:1fr 1fr;row-gap:8px}
+.sumbar-items.has-del>div:nth-child(odd){padding-left:0;border-left:0}
+.sumbar-items.has-del>div:nth-child(3) [data-testid=deposit-reset]{left:64px}}

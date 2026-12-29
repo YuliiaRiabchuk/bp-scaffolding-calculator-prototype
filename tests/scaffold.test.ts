@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeWall, inKit, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, rentForTerm, vatFactor, type WallParams } from '../src/domain/scaffold.ts'
+import { computeWall, distribute, shareTotal, inKit, kitQuantities, roundOptions, pickSize, levelsError, passportWarning, rentForTerm, vatFactor, type WallParams } from '../src/domain/scaffold.ts'
 import { CATALOG } from '../src/mock/catalog.ts'
 
 const close = (a: number, b: number, eps = 0.005) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`)
@@ -45,20 +45,20 @@ test('сцена 1: контрольний приклад 10 × 57, 2 рівні
   close(t.weight, 4430.94)
 })
 
-test('сцена 2: стіна 9 × 38 — за замовчуванням вниз, як у таблиці: 8 і 36', () => {
+test('сцена 2: стіна 9 × 38 — за замовчуванням висота вниз, довжина вгору: 8 і 39', () => {
   const h = roundOptions(9, 2)!
   assert.deepEqual([h.down, h.up, h.preferred], [8, 10, 'down'])
-  const l = roundOptions(38, 3)!
-  assert.deepEqual([l.down, l.up, l.preferred], [36, 39, 'down'])
-  const l2 = roundOptions(37, 3)!
-  assert.deepEqual([l2.down, l2.up, l2.preferred], [36, 39, 'down'])
+  const l = roundOptions(38, 3, 'up')!
+  assert.deepEqual([l.down, l.up, l.preferred], [36, 39, 'up'])
+  const l2 = roundOptions(37, 3, 'up')!
+  assert.deepEqual([l2.down, l2.up, l2.preferred], [36, 39, 'up'])
   assert.equal(pickSize(l, 'up'), 39)
   const r = computeWall(wall({ height: 9, length: 38 }), {}, CATALOG)
   assert.equal(r.height, 8)
-  assert.equal(r.length, 36)
-  const r39 = computeWall(wall({ height: 9, length: 38, lengthPick: 'up' }), {}, CATALOG)
-  assert.equal(r39.length, 39)
-  assert.ok(r39.totals!.rentMonth > r.totals!.rentMonth)
+  assert.equal(r.length, 39)
+  const r36 = computeWall(wall({ height: 9, length: 38, lengthPick: 'down' }), {}, CATALOG)
+  assert.equal(r36.length, 36)
+  assert.ok(r.totals!.rentMonth > r36.totals!.rentMonth)
 })
 
 test('округлення: кратний розмір — один варіант, менше секції — тільки більший', () => {
@@ -105,14 +105,12 @@ test('сцена 4: ручна правка — 0 домкратів, +20 діа
   close(r.totals!.weight, 4430.94 - 40 * 2.14 + 20 * 5.75)
 })
 
-test('склад: прибраний елемент не рахується, доданий з каталогу рахується', () => {
-  const r = computeWall(wall({}), { ...T, jack: null, 'base-plate': 40 }, CATALOG)
-  close(r.totals!.purchase, 152979)
-  close(r.totals!.weight, 4430.94 - 40 * 2.14 + 40)
+test('склад: прибраний елемент не рахується', () => {
+  const r = computeWall(wall({}), { ...T, jack: null }, CATALOG)
+  close(r.totals!.purchase, 150579)
+  close(r.totals!.weight, 4430.94 - 40 * 2.14)
   assert.equal(inKit('jack', { jack: null }), false)
   assert.equal(inKit('jack', { jack: 0 }), true)
-  assert.equal(inKit('wheel', {}), false)
-  assert.equal(inKit('wheel', { wheel: 0 }), true)
 })
 
 test('сцена 5: 8 × 12 — один рівень 8 опор і 12 настилів, два — 16 і 24', () => {
@@ -127,6 +125,10 @@ test('сцена 6: 4 рівні на 6 м — помилка; 12 м без кр
   assert.ok(levelsError(6, 4))
   assert.equal(levelsError(6, 3), null)
   assert.equal(computeWall(wall({ height: 6, levels: 4 }), {}, CATALOG).quantities, null)
+  // Балки без дощок теж займають рівень: інакше вони в ціні, а поставити їх нема куди.
+  assert.equal(levelsError(8, 3, 1), null)
+  assert.ok(levelsError(8, 4, 1))
+  assert.equal(computeWall(wall({ height: 8, levels: 4, levelsNoBoards: 1 }), {}, CATALOG).quantities, null)
   assert.equal(passportWarning(12, false), true)
   assert.equal(passportWarning(12, true), false)
   assert.equal(passportWarning(10, false), false)
@@ -162,7 +164,12 @@ test('формули таблиці: кожна клітинка аркуша «
             yes ? Math.floor(C23 / 4) * (Math.ceil(C24 / 6) + 1) : 0, // правило менеджера замість C41
           ]
           const D13 = C.reduce((a, n, i) => a + n * price[i], 0)
-          const p = wall({ height: C3, length: C4, levels: boards, levelsNoBoards: bare, anchors: yes })
+          const p = wall({ height: C3, length: C4, levels: boards, levelsNoBoards: bare, anchors: yes, lengthPick: 'down' })
+          // Рівнів більше, ніж секцій угору: таблиця рахує, калькулятор показує помилку.
+          if (boards + bare > C26) {
+            assert.ok(computeWall(p, {}, CATALOG).levelsError)
+            continue
+          }
           const r = computeWall(p, {}, CATALOG)
           assert.deepEqual(ids.map((id) => r.quantities![id]), C, `${C3} × ${C4}`)
           const t = r.totals!
@@ -179,4 +186,21 @@ test('формули таблиці: кожна клітинка аркуша «
           cases++
         }
   assert.ok(cases > 25000)
+})
+
+test('усі стіни: нова сума ділиться між стінами цілими штуками', () => {
+  assert.deepEqual(distribute(56, [16, 12]), [32, 24])
+  assert.deepEqual(distribute(10, [1, 1, 1]), [4, 3, 3])
+  assert.deepEqual(distribute(0, [5, 7]), [0, 0])
+  assert.deepEqual(distribute(5, [0, 0]), [3, 2])
+  for (let n = 0; n < 200; n++) assert.equal(distribute(n, [40, 12, 7, 0, 3]).reduce((a, b) => a + b, 0), n)
+})
+
+test('нова сума не чіпає стін, де кількість поставили вручну', () => {
+  const w = (from: number, own: number | null = null) => ({ from, base: 6, own })
+  assert.deepEqual(shareTotal(68, [w(8), w(6), w(8), w(12, 12)]), [21, 15, 20, 12])
+  assert.deepEqual(shareTotal(56, [w(8), w(6), w(8), w(6)]), [16, 12, 16, 12])
+  assert.deepEqual(shareTotal(5, [w(8), w(12, 12)]), [0, 12])
+  assert.deepEqual(shareTotal(18, [w(0), w(0), w(12, 12)]), [3, 3, 12])
+  assert.deepEqual(shareTotal(40, [w(7, 7), w(12, 12)]), [7, 12])
 })

@@ -43,6 +43,15 @@ test('3D: елементи не виходять за розміри лісів 
   }
 })
 
+test('3D: настил іде знизу вгору, рівні без дощок над ним', () => {
+  const k = { ...input, length: 6, levels: 2, levelsNoBoards: 1 }
+  const q = kitQuantities(k)
+  const l = layout(k, q, q)
+  const ys = (id: 'deck' | 'deck-support') => [...new Set(l[id].placed.map((s) => s.y))]
+  assert.deepEqual(ys('deck'), [2, 4])
+  assert.deepEqual(ys('deck-support'), [2, 4, 6])
+})
+
 test('3D: менше штук — порожні місця, більше — залишок поза схемою', () => {
   const base = kitQuantities(input)
   const less = layout(input, base, { ...base, horizontal: 20 }).horizontal
